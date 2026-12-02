@@ -2,6 +2,7 @@
 
 import { PageHeader } from "@/components/shared/page-header";
 import { AssistantSection } from "@/features/settings/components/assistant-section";
+import { DataSection } from "@/features/settings/components/data-section";
 import { NotificationsSection } from "@/features/settings/components/notifications-section";
 import { PreferencesSection } from "@/features/settings/components/preferences-section";
 import { ProfileSection } from "@/features/settings/components/profile-section";
@@ -18,6 +19,7 @@ export function SettingsView() {
         <AssistantSection />
         <SecuritySection />
         <DeviceSection />
+        <DataSection />
       </div>
     </div>
   );

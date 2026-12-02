@@ -13,7 +13,8 @@ export function formatCurrency(
   const value = typeof amount === "string" ? Number.parseFloat(amount) : (amount ?? 0);
   const safe = Number.isFinite(value) ? value : 0;
   const locale = options.locale ?? (currency === "INR" ? "en-IN" : undefined);
-  const key = `${locale}|${currency}|${options.compact ? "c" : "f"}`;
+  const whole = Number.isInteger(Math.round(safe * 100) / 100);
+  const key = `${locale}|${currency}|${options.compact ? "c" : "f"}|${whole ? "i" : "d"}`;
   let fmt = currencyFormatters.get(key);
   if (!fmt) {
     try {
@@ -22,7 +23,7 @@ export function formatCurrency(
         currency,
         notation: options.compact ? "compact" : "standard",
         maximumFractionDigits: options.compact ? 1 : 2,
-        minimumFractionDigits: options.compact ? 0 : Number.isInteger(safe) ? 0 : 2,
+        minimumFractionDigits: options.compact || whole ? 0 : 2,
       });
     } catch {
       fmt = new Intl.NumberFormat(locale, { style: "currency", currency: "INR" });

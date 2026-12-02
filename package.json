@@ -1,6 +1,6 @@
 {
   "name": "personal-life-os",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -11,9 +11,10 @@
     "db:verify": "node scripts/verify-migrations.mjs",
     "db:push": "supabase db push",
     "db:types": "supabase gen types typescript --linked --schema public > types/database.generated.ts",
-    "check": "npm run lint && npm run typecheck && npm run db:verify && npm run build",
+    "check": "npm run lint && npm run typecheck && npm test && npm run db:verify && npm run build",
     "functions:check": "cd supabase/functions && deno check --config deno.json */index.ts",
-    "functions:deploy": "supabase functions deploy"
+    "functions:deploy": "supabase functions deploy",
+    "test": "vitest run"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.10",
@@ -47,13 +48,14 @@
     "@electric-sql/pglite": "^0.6.1",
     "@electric-sql/pglite-pgvector": "^0.1.1",
     "@tailwindcss/turbopack": "4.3.3",
-    "@types/node": "^20",
+    "@types/node": "^24.19.4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=20.9"

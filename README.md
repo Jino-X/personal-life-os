@@ -20,7 +20,7 @@ in Supabase Edge Functions.
 | 5 | Private vault & knowledge library | ✅ |
 | 6 | WebLLM & voice assistant | ✅ |
 | 7 | Trending news, AI news & Bible (English + Tamil) | ✅ |
-| 8 | Production hardening & deployment | ⏳ |
+| 8 | Production hardening & deployment | ✅ |
 
 ## Architecture
 
@@ -37,11 +37,13 @@ services/            Typed Supabase service functions (one file per domain)
 stores/              Zustand stores (UI chrome, PWA state)
 schemas/             Zod validation schemas shared by forms and services
 types/               Database types (same shape as `supabase gen types`)
-workers/             Web workers (OCR / AI)
+workers/             Web workers (WebLLM inference, pdf.js parsing)
 public/              Service worker, icons
 supabase/migrations  SQL migrations: tables, RLS, storage policies, functions, cron
 supabase/functions   Deno Edge Functions (secrets live only here)
 scripts/             Tooling (migration verifier)
+tests/               Vitest unit tests (parsers, assistant tools, vault crypto, plans, formatting)
+.github/workflows/   CI: lint, typecheck, tests, migration verification, build, deno check
 ```
 
 **Rendering model.** Next.js 16 runs with Cache Components. Every app page is prerendered as a static
@@ -56,51 +58,153 @@ UUIDs + upsert) on reconnect or via Background Sync. All local data is cleared o
 
 ## Local development
 
-Prerequisites: Node.js 20.9+ and a Supabase project (hosted, or local via the Supabase CLI + Docker).
+Prerequisites: Node.js 20.9+ (22 LTS recommended), a Supabase project (hosted, or local through the
+Supabase CLI + Docker), and optionally Deno 2 for type-checking Edge Functions.
 
 ```bash
 npm install
 cp .env.example .env.local      # fill in your Supabase URL and publishable key
-npm run db:verify               # applies all migrations to in-memory Postgres + RLS smoke test
+npm run db:verify               # applies all migrations to in-memory Postgres + RLS/feature checks
 npm run dev                     # http://localhost:3000
 ```
 
-Useful scripts:
-
 | Script | Purpose |
 | ------ | ------- |
-| `npm run check` | lint + typecheck + migration verification + production build |
-| `npm run db:verify` | Runs every migration against PGlite with Supabase stubs and checks RLS isolation |
+| `npm run dev` / `build` / `start` | Next.js development server / production build / production server |
+| `npm run check` | lint + typecheck + unit tests + migration verification + production build |
+| `npm test` | Vitest unit tests |
+| `npm run db:verify` | Runs every migration on PGlite (Postgres 17 in WASM) with Supabase stubs, then checks RLS isolation, ownership FKs, reporting functions, reminder scheduling and dedupe, storage policies, FTS (English + Tamil) and streaks |
 | `npm run db:push` | Pushes migrations to the linked Supabase project (`supabase link` first) |
 | `npm run db:types` | Regenerates database types from the linked project |
+| `npm run functions:check` | `deno check` for all Edge Functions |
+| `npm run functions:deploy` | `supabase functions deploy` |
 
 The service worker registers only in production builds (`npm run build && npm start`).
 
-## Supabase setup
+## Deployment (GitHub → Supabase → Vercel)
 
-1. Create a project at [supabase.com](https://supabase.com).
-2. Apply the migrations, either with `supabase link --project-ref <ref>` and `npm run db:push`, or by
-   running each file in `supabase/migrations` in order in the SQL editor.
-3. **Authentication → URL configuration**: set the Site URL to your deployed URL and add
-   `http://localhost:3000/auth/callback` and `https://<your-domain>/auth/callback` as redirect URLs.
-4. **Authentication → Providers → Email**: keep email confirmation on. After you create your account,
-   disable sign-ups (this is a single-person app) and set `NEXT_PUBLIC_ALLOW_SIGNUP=false`.
-5. Copy the project URL and publishable key into `.env.local`.
-
-## Edge Functions & Cron
+### 1. GitHub
 
 ```bash
-supabase secrets set --env-file supabase/functions/.env   # APP_URL, CRON_SECRET, ONESIGNAL_*, LIVEKIT_*
-supabase functions deploy                                  # deploys every function in supabase/functions
-npm run functions:check                                    # deno check (requires Deno 2)
+git remote add origin git@github.com:<you>/personal-life-os.git
+git push -u origin main
 ```
 
-Then store the project URL and the same cron secret in Vault (SQL editor) so `pg_cron` can call the functions:
+CI (`.github/workflows/ci.yml`) runs lint, typecheck, unit tests, migration verification, the production
+build and `deno check` on every push and pull request.
 
-```sql
-select vault.create_secret('https://<project-ref>.supabase.co', 'project_url');
-select vault.create_secret('<same value as CRON_SECRET>', 'cron_secret');
-```
+### 2. Supabase (hosted database, auth, storage, functions, cron)
+
+1. Create a project at [supabase.com](https://supabase.com) (Mumbai `ap-south-1` is closest for India).
+2. Apply the migrations: `npx supabase login`, `npx supabase link --project-ref <ref>`, `npm run db:push`.
+   Alternatively, paste each file in `supabase/migrations` into the SQL editor in order. The migrations
+   create every table, RLS policy, storage bucket and policy, function, Realtime publication and Cron job.
+3. **Authentication → URL configuration**: Site URL = your Vercel URL. Add redirect URLs
+   `https://<your-domain>/auth/callback` and `http://localhost:3000/auth/callback`.
+4. **Authentication → Providers → Email**: keep "Confirm email" on. After creating your account, turn
+   sign-ups off (single-person app) and set `NEXT_PUBLIC_ALLOW_SIGNUP=false` in Vercel.
+5. **Edge Function secrets**: copy `supabase/functions/.env.example` to `supabase/functions/.env`, fill it in, then:
+
+   ```bash
+   npx supabase secrets set --env-file supabase/functions/.env
+   npx supabase functions deploy
+   ```
+
+6. **Cron → Edge Functions**: store the project URL and the same `CRON_SECRET` in Vault (SQL editor):
+
+   ```sql
+   select vault.create_secret('https://<project-ref>.supabase.co', 'project_url');
+   select vault.create_secret('<same value as CRON_SECRET>', 'cron_secret');
+   ```
+
+   Check under **Integrations → Cron** that `dispatch-reminders` (every 5 min), `fetch-news` (every 2 h)
+   and `prune-news` (daily) are scheduled. To fill the news cache immediately, run
+   `select public.invoke_edge_function('fetch-news', '{"feed":"all","language":"all"}');`.
+
+### 3. OneSignal (Web Push, optional)
+
+1. Create a OneSignal app → **Web** → *Typical site*, site URL = your Vercel URL.
+2. Choose a **custom service worker**: path `/sw.js`, scope `/`. The app's worker imports OneSignal's
+   worker, so one service worker handles both offline caching and push.
+3. Put the **App ID** in `NEXT_PUBLIC_ONESIGNAL_APP_ID` (Vercel), and the App ID plus **REST API key** in
+   the Edge Function secrets (`ONESIGNAL_APP_ID`, `ONESIGNAL_REST_API_KEY`).
+4. In the app: Settings → Notifications → enable push → **Send test**. On iPhone/iPad, install the PWA to
+   the home screen first (iOS 16.4+).
+
+### 4. LiveKit (optional realtime voice)
+
+Set `NEXT_PUBLIC_LIVEKIT_URL` (Vercel) and `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` (plus
+optionally `LIVEKIT_AGENT_NAME` for a deployed speech-to-text agent) as Edge Function secrets. Without
+it, the assistant uses the browser's speech recognition.
+
+### 5. Vercel
+
+1. Import the GitHub repository in Vercel (framework: Next.js; `vercel.json` pins the Mumbai region `bom1`).
+2. Environment variables (Production + Preview):
+
+   | Variable | Value |
+   | -------- | ----- |
+   | `NEXT_PUBLIC_SUPABASE_URL` | `https://<project-ref>.supabase.co` |
+   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable (or legacy anon) key |
+   | `NEXT_PUBLIC_SITE_URL` | `https://<your-domain>` |
+   | `NEXT_PUBLIC_ALLOW_SIGNUP` | `true` until your account exists, then `false` |
+   | `NEXT_PUBLIC_ONESIGNAL_APP_ID` | Optional |
+   | `NEXT_PUBLIC_LIVEKIT_URL` | Optional |
+   | `CSP_MODE` | Optional; `report-only` while debugging the Content-Security-Policy |
+
+3. Deploy, then update the Supabase Site URL/redirects and `APP_URL` secret if the domain changed.
+4. `GET /api/health` returns `{ ok: true }` for uptime monitoring.
+
+**Never** add the service-role key, OneSignal REST key, LiveKit secret, cron secret or API.Bible key to
+Vercel. They belong only in Supabase Edge Function secrets.
+
+## Security model
+
+- **Authorization in the database.** Every table has RLS restricted to `auth.uid()`. Composite
+  `(user_id, id)` foreign keys stop cross-user references. Service-only tables (`bible_cache`) and
+  service-only functions (`claim_due_reminders`, `finalize_reminder`, `due_bible_reminders`,
+  `prune_news`) are revoked from browser roles. Shared caches (`news_articles`) are read-only to users.
+- **Storage.** The `bills`, `vault` and `library` buckets are private, with size and MIME limits and
+  owner-folder policies (`<user_id>/…`). Files are served through short-lived signed URLs.
+- **Vault.** Client-side AES-256-GCM, so the server never sees plaintext or keys (see below).
+- **Secrets.** Only browser-safe values are `NEXT_PUBLIC_*`. Edge Functions verify a user JWT, or a
+  timing-safe compared cron secret, before acting.
+- **AI safety.** WebLLM runs on the device. Its output is schema-constrained, Zod-validated, and never
+  writes to the database without an explicit user confirmation.
+- **Web hardening.** A Content-Security-Policy (no `eval`; script, worker, connect, frame and media
+  allow-lists), HSTS, `X-Frame-Options: DENY`, nosniff, a strict referrer policy, a permissions policy
+  (camera and microphone for self only), and `Cache-Control: private, no-cache` on per-user responses.
+  The service worker never caches cross-origin, authenticated or vault traffic, and local data is
+  wiped on sign-out.
+- **Input validation.** Zod on every form and tool call; magic-byte file sniffing; CSV formula-injection
+  escaping; same-origin-only post-login redirects; database CHECK constraints on lengths, ranges and
+  formats.
+- **Your data.** Settings → Data & privacy offers a full JSON export and permanent account deletion
+  (`delete-account` removes files from every bucket, then the auth user; all rows cascade).
+
+## Testing & QA
+
+- `npm test`: 30 Vitest tests covering the bill parser, the assistant parser, dates and tool validation,
+  vault cryptography (round-trip, wrong passphrase, AAD binding, recovery, rotation, non-extractable keys),
+  reading-plan coverage, INR formatting, CSV escaping, redirects, money parsing, file sniffing, YouTube ids
+  and summaries.
+- `npm run db:verify`: migrations plus database-level security and behaviour checks (see the scripts table).
+- The production build was exercised in headless Chrome against a mocked Supabase API across every page
+  (desktop, mobile, light/dark, English/Tamil, dialogs, assistant flows) with zero console errors and zero
+  CSP violations.
+
+## Troubleshooting
+
+| Symptom | Fix |
+| ------- | --- |
+| Redirected to `/setup` | `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` missing at build time |
+| Magic link / reset link fails | Add `<domain>/auth/callback` to Supabase redirect URLs |
+| No news yet | Run the `fetch-news` cron SQL above or press **Refresh**; check `news_fetch_runs` for errors |
+| Reminders never arrive | Vault secrets `project_url` / `cron_secret` set? `CRON_SECRET` matches? Push enabled in Settings? |
+| On-device AI unavailable | Requires WebGPU (recent Chrome/Edge/Safari 26+). Pattern matching and manual entry still work |
+| Something blocked by CSP | Set `CSP_MODE=report-only`, check the console, then extend `next.config.ts` |
+
+## Edge Functions
 
 | Function | Trigger | Auth |
 | -------- | ------- | ---- |
@@ -109,6 +213,7 @@ select vault.create_secret('<same value as CRON_SECRET>', 'cron_secret');
 | `livekit-token` | Assistant → Realtime voice | User JWT |
 | `fetch-news` | Cron every 2 h + Refresh button | `x-cron-secret` or user JWT (10-minute cooldown) |
 | `bible` | Bible pages | User JWT |
+| `delete-account` | Settings → Data & privacy | User JWT + typed confirmation |
 
 ## Environment variables
 
@@ -131,7 +236,7 @@ API key, LiveKit API secret and any third-party keys are **Edge Function secrets
 - Manifest (`app/manifest.ts`) with standard + maskable icons and shortcuts.
 - Service worker with app-shell caching, an offline fallback page and Background Sync for the outbox.
 - Install prompt: native prompt on Android/desktop Chromium; Add-to-Home-Screen instructions on iOS.
-- Offline indicator and pending-sync counter in the top bar.
+- Offline indicator and pending-sync counter in the top bar; "new version" banner when the worker updates.
 
 ## Modules
 
@@ -326,13 +431,11 @@ the verse of the day and today's Bible reading plan. Quick actions: add expense 
 add a reminder, create a secure note, add study material, and start the voice assistant. All figures
 are queried from Supabase; nothing is hard-coded.
 
-## Security notes
+## Additional security details
 
-- Every table has RLS enabled, with policies restricting rows to `auth.uid()`.
 - Cross-table references use composite `(user_id, id)` foreign keys, so a row can never point at another
-  user's category, payment method or goal (FK checks bypass RLS, so this matters).
-- Reporting functions are `SECURITY INVOKER` and filter on `auth.uid()`; the `ledger` view uses
+  user's category, payment method, bill or goal. FK checks bypass RLS, so this matters.
+- Reporting functions are `SECURITY INVOKER` and filter on `auth.uid()`. The `ledger` view uses
   `security_invoker = true`.
-- Security headers (HSTS, frame denial, nosniff, referrer policy, permissions policy) are set in
-  `next.config.ts`.
-- Post-login redirects only accept same-origin relative paths.
+- `SECURITY DEFINER` functions set `search_path = ''` and are revoked from `anon`/`authenticated` unless
+  they are meant to be called by users.

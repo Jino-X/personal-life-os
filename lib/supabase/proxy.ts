@@ -11,6 +11,7 @@ const PUBLIC_PATHS = [
   "/auth",
   "/offline",
   "/setup",
+  "/api/health",
 ];
 
 function isPublicPath(pathname: string): boolean {
@@ -26,7 +27,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
   const { pathname, search } = request.nextUrl;
 
   if (!isSupabaseConfigured) {
-    if (pathname === "/setup" || pathname === "/offline") return NextResponse.next();
+    if (pathname === "/setup" || pathname === "/offline" || pathname === "/api/health") return NextResponse.next();
     return NextResponse.redirect(new URL("/setup", request.url));
   }
 
@@ -68,6 +69,7 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     return NextResponse.redirect(new URL("/login", request.url));
   }
 
-  response.headers.set("Cache-Control", "private, no-store");
+  // Never let a shared cache (CDN/proxy) store per-user responses.
+  response.headers.set("Cache-Control", "private, no-cache");
   return response;
 }

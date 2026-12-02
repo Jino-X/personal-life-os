@@ -3,7 +3,7 @@
 import { formatCurrency, formatDate } from "@/lib/format";
 import type { LedgerRow } from "@/types/database";
 
-function csvCell(value: unknown): string {
+export function csvCell(value: unknown): string {
   const text = value === null || value === undefined ? "" : String(value);
   // Neutralise spreadsheet formula injection and quote special characters.
   const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;

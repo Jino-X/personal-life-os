@@ -1,5 +1,6 @@
 "use client";
 
+import "@/lib/zod-config";
 import { ThemeProvider } from "next-themes";
 import { SWRConfig } from "swr";
 import type { ReactNode } from "react";

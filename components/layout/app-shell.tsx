@@ -12,6 +12,7 @@ import { VaultAutoLock } from "@/features/vault/components/vault-auto-lock";
 import { AssistantSheet } from "@/features/assistant/components/assistant-sheet";
 import { RealtimeSync } from "@/components/providers/realtime-sync";
 import { TopNav } from "@/components/layout/top-nav";
+import { UpdateBanner } from "@/components/layout/update-banner";
 import { VoiceFab } from "@/components/layout/voice-fab";
 import { SetupRequired } from "@/components/shared/setup-required";
 import { ShellSkeleton } from "@/components/shared/loading";
@@ -29,11 +30,18 @@ export function AppShell({ children }: { children: ReactNode }) {
         <PushProvider />
         <VaultAutoLock />
         <QuickActionHost />
+        <a
+          href="#main"
+          className="sr-only z-50 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+        >
+          Skip to content
+        </a>
         <div className="flex min-h-dvh">
           <AppSidebar />
           <div className="flex min-w-0 flex-1 flex-col">
             <TopNav />
-            <main id="main" className="mx-auto w-full max-w-7xl flex-1 px-4 pt-4 pb-32 lg:px-8 lg:pt-6 lg:pb-12">
+            <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 px-4 pt-4 pb-32 lg:px-8 lg:pt-6 lg:pb-12">
+              <UpdateBanner />
               <InstallPrompt />
               {children}
             </main>

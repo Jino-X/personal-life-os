@@ -27,7 +27,7 @@ export function TranslationSelect({ lang, value, onChange }: { lang: ContentLang
   const list = (translations.data ?? []).filter((x) => x.language === lang);
   return (
     <Select value={value} onValueChange={onChange}>
-      <SelectTrigger className="w-full sm:w-64" aria-label={t(lang, "translation")}>
+      <SelectTrigger className="w-full sm:w-80" aria-label={t(lang, "translation")}>
         <SelectValue placeholder={value} />
       </SelectTrigger>
       <SelectContent className="max-h-80">

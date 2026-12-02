@@ -64,10 +64,13 @@ export function CategoryDonut({
   data,
   currency,
   limit = 6,
+  stacked = false,
 }: {
   data: CategoryBreakdownRow[];
   currency: string;
   limit?: number;
+  /** Donut above the legend — for narrow cards. */
+  stacked?: boolean;
 }) {
   const total = data.reduce((sum, row) => sum + row.total, 0);
   const top = data.slice(0, limit);
@@ -78,8 +81,8 @@ export function CategoryDonut({
   ];
 
   return (
-    <div className="grid h-full grid-cols-1 items-center gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      <div className="relative h-44 sm:h-full">
+    <div className={cn("grid h-full grid-cols-1 items-center gap-4", !stacked && "sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]")}>
+      <div className={cn("relative h-44", !stacked && "sm:h-full")}>
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
             <Pie

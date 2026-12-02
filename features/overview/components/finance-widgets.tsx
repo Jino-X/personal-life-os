@@ -65,6 +65,7 @@ export function MonthlyComparisonWidget({ currency }: { currency: string }) {
       loading={monthly.isLoading && !monthly.data}
       empty={!monthly.data?.some((r) => r.income || r.expenses)}
       emptyLabel="Your monthly comparison appears after your first transactions."
+      height={340}
       action={
         <Button variant="ghost" size="sm" asChild>
           <Link href="/finance?tab=reports">
@@ -88,8 +89,9 @@ export function CategoryBreakdownWidget({ currency }: { currency: string }) {
       loading={breakdown.isLoading && !breakdown.data}
       empty={!breakdown.data?.length}
       emptyLabel="No expenses this month yet."
+      height={340}
     >
-      <CategoryDonut data={breakdown.data ?? []} currency={currency} limit={5} />
+      <CategoryDonut data={breakdown.data ?? []} currency={currency} limit={5} stacked />
     </ChartCard>
   );
 }
