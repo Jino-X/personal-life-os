@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
-import { ModulePlaceholder } from "@/components/shared/module-placeholder";
+import { Suspense } from "react";
+import { PageSkeleton } from "@/components/shared/loading";
+import { FinanceView } from "@/features/finance/components/finance-view";
 
 export const metadata: Metadata = { title: "Finance" };
 
-export default function Page() {
-  return <ModulePlaceholder title="Finance" phase={2} />;
+export default function FinancePage() {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <FinanceView />
+    </Suspense>
+  );
 }

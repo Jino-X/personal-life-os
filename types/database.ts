@@ -56,15 +56,185 @@ export type AppSettingsRow = {
   assistant_model: string | null;
 } & Timestamps;
 
+// ---------------------------------------------------------------------------
+// Phase 2 — finance
+// ---------------------------------------------------------------------------
+
+export type CategoryKind = "expense" | "income";
+
+export type ExpenseCategoryRow = {
+  id: string;
+  user_id: string;
+  name: string;
+  kind: CategoryKind;
+  icon: string;
+  color: string;
+  is_default: boolean;
+  archived: boolean;
+  sort_order: number;
+} & Timestamps;
+
+export type PaymentMethodType =
+  | "cash"
+  | "upi"
+  | "debit_card"
+  | "credit_card"
+  | "net_banking"
+  | "wallet"
+  | "bank_transfer"
+  | "other";
+
+export type PaymentMethodRow = {
+  id: string;
+  user_id: string;
+  name: string;
+  method_type: PaymentMethodType;
+  is_default: boolean;
+  archived: boolean;
+} & Timestamps;
+
+export type TransactionOrigin = "manual" | "bill" | "voice" | "import" | "offline";
+
+export type TransactionRow = {
+  id: string;
+  user_id: string;
+  amount: number;
+  currency: string;
+  category_id: string | null;
+  payment_method_id: string | null;
+  merchant: string | null;
+  description: string | null;
+  notes: string | null;
+  tags: string[];
+  spent_on: string;
+  origin: TransactionOrigin;
+} & Timestamps;
+
+export type Recurrence = "none" | "weekly" | "monthly" | "yearly";
+
+export type IncomeRow = {
+  id: string;
+  user_id: string;
+  amount: number;
+  currency: string;
+  source: string;
+  category_id: string | null;
+  payment_method_id: string | null;
+  description: string | null;
+  notes: string | null;
+  received_on: string;
+  recurrence: Recurrence;
+  origin: Exclude<TransactionOrigin, "bill">;
+} & Timestamps;
+
+export type BudgetPeriod = "monthly" | "yearly";
+
+export type BudgetRow = {
+  id: string;
+  user_id: string;
+  category_id: string | null;
+  amount: number;
+  period: BudgetPeriod;
+  alert_threshold: number;
+  active: boolean;
+} & Timestamps;
+
+export type SavingsGoalStatus = "active" | "completed" | "archived";
+
+export type SavingsGoalRow = {
+  id: string;
+  user_id: string;
+  name: string;
+  target_amount: number;
+  current_amount: number;
+  currency: string;
+  target_date: string | null;
+  icon: string;
+  color: string;
+  status: SavingsGoalStatus;
+  notes: string | null;
+  completed_at: string | null;
+} & Timestamps;
+
+export type SavingsContributionRow = {
+  id: string;
+  user_id: string;
+  goal_id: string;
+  amount: number;
+  contributed_on: string;
+  note: string | null;
+} & Timestamps;
+
+export type LedgerRow = {
+  id: string;
+  user_id: string;
+  kind: "expense" | "income";
+  amount: number;
+  currency: string;
+  occurred_on: string;
+  title: string;
+  merchant: string | null;
+  description: string | null;
+  notes: string | null;
+  tags: string[];
+  origin: TransactionOrigin;
+  category_id: string | null;
+  category_name: string | null;
+  category_color: string | null;
+  category_icon: string | null;
+  payment_method_id: string | null;
+  payment_method_name: string | null;
+  created_at: string;
+};
+
+export type FinanceTotals = { income: number; expenses: number };
+export type MonthlyFinanceRow = { month: string; income: number; expenses: number };
+export type CategoryBreakdownRow = {
+  category_id: string | null;
+  name: string;
+  color: string;
+  icon: string;
+  total: number;
+  entries: number;
+};
+export type BudgetStatusRow = {
+  budget_id: string;
+  category_id: string | null;
+  name: string;
+  color: string;
+  period: BudgetPeriod;
+  amount: number;
+  spent: number;
+  alert_threshold: number;
+};
+export type SavingsTrendRow = { month: string; contributed: number; cumulative: number };
+
 export type Database = {
   public: {
     Tables: {
       profiles: Table<ProfileRow, "id">;
       app_settings: Table<AppSettingsRow, "user_id">;
+      expense_categories: Table<ExpenseCategoryRow, "name">;
+      payment_methods: Table<PaymentMethodRow, "name">;
+      transactions: Table<TransactionRow, "amount">;
+      income: Table<IncomeRow, "amount" | "source">;
+      budgets: Table<BudgetRow, "amount">;
+      savings_goals: Table<SavingsGoalRow, "name" | "target_amount">;
+      savings_contributions: Table<SavingsContributionRow, "goal_id" | "amount">;
     };
-    Views: { [_ in never]: never };
+    Views: {
+      ledger: { Row: LedgerRow; Relationships: [] };
+    };
     Functions: {
       ensure_user_bootstrap: { Args: Record<string, never>; Returns: undefined };
+      finance_totals: { Args: { p_from: string; p_to: string }; Returns: FinanceTotals[] };
+      finance_monthly: { Args: { p_months?: number; p_until?: string }; Returns: MonthlyFinanceRow[] };
+      finance_category_breakdown: {
+        Args: { p_from: string; p_to: string; p_kind?: CategoryKind };
+        Returns: CategoryBreakdownRow[];
+      };
+      budget_status: { Args: { p_on?: string }; Returns: BudgetStatusRow[] };
+      savings_trend: { Args: { p_months?: number }; Returns: SavingsTrendRow[] };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

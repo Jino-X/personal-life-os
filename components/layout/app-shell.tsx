@@ -6,6 +6,8 @@ import { AuthProvider, useAuth } from "@/components/providers/auth-provider";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { InstallPrompt } from "@/components/layout/install-prompt";
+import { QuickActionHost } from "@/components/layout/quick-action-host";
+import { RealtimeSync } from "@/components/providers/realtime-sync";
 import { TopNav } from "@/components/layout/top-nav";
 import { VoiceFab } from "@/components/layout/voice-fab";
 import { SetupRequired } from "@/components/shared/setup-required";
@@ -19,6 +21,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     <AuthProvider>
       <AuthGate>
         <PreferencesSync />
+        <RealtimeSync />
+        <QuickActionHost />
         <div className="flex min-h-dvh">
           <AppSidebar />
           <div className="flex min-w-0 flex-1 flex-col">

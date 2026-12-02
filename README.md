@@ -14,7 +14,7 @@ in Supabase Edge Functions.
 | Phase | Scope | Status |
 | ----- | ----- | ------ |
 | 1 | Foundation, design system, authentication, PWA | ✅ |
-| 2 | Finance & transaction management | ⏳ |
+| 2 | Finance & transaction management | ✅ |
 | 3 | Bill OCR & AI extraction | ⏳ |
 | 4 | Notifications & reminders | ⏳ |
 | 5 | Private vault & knowledge library | ⏳ |
@@ -110,9 +110,37 @@ API key, LiveKit API secret and any third-party keys are **Edge Function secrets
 - Install prompt: native prompt on Android/desktop Chromium; Add-to-Home-Screen instructions on iOS.
 - Offline indicator and pending-sync counter in the top bar.
 
+## Modules
+
+### Finance (`/finance`) & Savings Goals (`/savings`)
+
+- Income and expenses with create/edit/delete, categories (custom, color + icon, archive), payment methods,
+  tags and notes. Dialogs are app-wide (`useQuickActions`) so the dashboard, voice assistant and manifest
+  shortcuts (`/finance?action=add-expense`) reuse them.
+- Unified transaction history (`ledger` view) with search, type/category/payment-method filters, period
+  presets or a custom date range, and paginated loading.
+- Reports from SQL functions (`finance_totals`, `finance_monthly`, `finance_category_breakdown`,
+  `budget_status`, `savings_trend`): monthly income vs expenses, category breakdown, spending vs the previous
+  period, budget utilization, savings trend and income sources (Recharts, theme-aware colors).
+- Budgets per category or overall, monthly or yearly, with alert thresholds.
+- Savings goals with deposits/withdrawals; a trigger keeps `current_amount` in sync and auto-completes goals.
+- CSV export (formula-injection safe) and PDF statements (jsPDF, loaded on demand).
+- Currency defaults to INR (₹, Indian digit grouping) and is configurable per profile.
+- Offline: new expenses/income go to the IndexedDB outbox and sync later; Realtime refreshes other devices.
+
+### Dashboard (`/overview`)
+
+Monthly income, expenses, remaining balance, total savings, savings rate, a 6-month income/expense
+comparison, the category breakdown, recent transactions, budgets and quick actions. All figures are queried
+from Supabase; nothing is hard-coded.
+
 ## Security notes
 
 - Every table has RLS enabled, with policies restricting rows to `auth.uid()`.
+- Cross-table references use composite `(user_id, id)` foreign keys, so a row can never point at another
+  user's category, payment method or goal (FK checks bypass RLS, so this matters).
+- Reporting functions are `SECURITY INVOKER` and filter on `auth.uid()`; the `ledger` view uses
+  `security_invoker = true`.
 - Security headers (HSTS, frame denial, nosniff, referrer policy, permissions policy) are set in
   `next.config.ts`.
 - Post-login redirects only accept same-origin relative paths.

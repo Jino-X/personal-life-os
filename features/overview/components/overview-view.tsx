@@ -1,30 +1,40 @@
 "use client";
 
-import Link from "next/link";
-import { Card, CardContent } from "@/components/ui/card";
-import { NAV_ITEMS } from "@/components/layout/nav-config";
 import { Greeting } from "@/features/overview/components/greeting";
+import { QuickActions } from "@/features/overview/components/quick-actions";
+import {
+  BudgetsWidget,
+  CategoryBreakdownWidget,
+  FinanceStats,
+  MonthlyComparisonWidget,
+  RecentTransactionsWidget,
+} from "@/features/overview/components/finance-widgets";
+import { useCurrency } from "@/hooks/use-profile";
 
+/**
+ * Personal dashboard. Every number comes from Supabase (RLS-scoped queries
+ * and reporting functions) — nothing here is hard-coded.
+ */
 export function OverviewView() {
+  const currency = useCurrency();
   return (
     <div className="space-y-6">
-      <Greeting />
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {NAV_ITEMS.filter((item) => item.href !== "/overview").map((item) => {
-          const Icon = item.icon;
-          return (
-            <Link key={item.href} href={item.href} className="group rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-              <Card size="sm" className="transition-colors group-hover:bg-muted/50">
-                <CardContent className="flex items-center gap-3">
-                  <span className="flex size-9 items-center justify-center rounded-lg bg-accent text-accent-foreground">
-                    <Icon className="size-[18px]" aria-hidden />
-                  </span>
-                  <span className="text-sm font-medium">{item.label}</span>
-                </CardContent>
-              </Card>
-            </Link>
-          );
-        })}
+      <div className="flex flex-col gap-4">
+        <Greeting />
+        <QuickActions />
+      </div>
+
+      <FinanceStats currency={currency} />
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <MonthlyComparisonWidget currency={currency} />
+        </div>
+        <CategoryBreakdownWidget currency={currency} />
+        <div className="lg:col-span-2">
+          <RecentTransactionsWidget currency={currency} />
+        </div>
+        <BudgetsWidget currency={currency} />
       </div>
     </div>
   );

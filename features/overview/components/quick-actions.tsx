@@ -1,0 +1,40 @@
+"use client";
+
+import Link from "next/link";
+import { Mic, Minus, Plus, type LucideIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useQuickActions, type QuickAction } from "@/stores/quick-actions-store";
+
+type Item = { label: string; icon: LucideIcon } & ({ action: QuickAction } | { href: string });
+
+/** Dashboard quick actions. Later phases append bill upload, reminders, notes and study items. */
+export const QUICK_ACTIONS: Item[] = [
+  { label: "Add expense", icon: Minus, action: { type: "expense" } },
+  { label: "Add income", icon: Plus, action: { type: "income" } },
+  { label: "Voice assistant", icon: Mic, href: "/assistant?listen=1" },
+];
+
+export function QuickActions({ items = QUICK_ACTIONS }: { items?: Item[] }) {
+  const open = useQuickActions((s) => s.open);
+  return (
+    <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 scrollbar-none lg:mx-0 lg:flex-wrap lg:px-0">
+      {items.map((item) => {
+        const Icon = item.icon;
+        if ("href" in item) {
+          return (
+            <Button key={item.label} variant="outline" className="shrink-0" asChild>
+              <Link href={item.href}>
+                <Icon /> {item.label}
+              </Link>
+            </Button>
+          );
+        }
+        return (
+          <Button key={item.label} variant="outline" className="shrink-0" onClick={() => open(item.action)}>
+            <Icon /> {item.label}
+          </Button>
+        );
+      })}
+    </div>
+  );
+}
