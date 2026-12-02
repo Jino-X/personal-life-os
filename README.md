@@ -18,7 +18,7 @@ in Supabase Edge Functions.
 | 3 | Bill OCR & AI extraction | ✅ |
 | 4 | Notifications & reminders | ✅ |
 | 5 | Private vault & knowledge library | ✅ |
-| 6 | WebLLM & voice assistant | ⏳ |
+| 6 | WebLLM & voice assistant | ✅ |
 | 7 | Trending news, AI news & Bible (English + Tamil) | ⏳ |
 | 8 | Production hardening & deployment | ⏳ |
 
@@ -106,6 +106,7 @@ select vault.create_secret('<same value as CRON_SECRET>', 'cron_secret');
 | -------- | ------- | ---- |
 | `dispatch-reminders` | Cron, every 5 min | `x-cron-secret` header (gateway JWT check off) |
 | `push-test` | Settings → Send test | User JWT, 1 per minute |
+| `livekit-token` | Assistant → Realtime voice | User JWT |
 
 ## Environment variables
 
@@ -241,6 +242,31 @@ The vault uses the **Web Crypto API** in the browser (`lib/crypto/vault-crypto.t
 - **pgvector ready**: the `embedding vector(384)` column and `match_study_materials()` cosine-similarity
   function are in place (see `supabase/migrations/*_pgvector_ready.sql`). Filling embeddings and adding
   an HNSW index enables semantic search without schema changes.
+
+### AI voice assistant (floating mic on every screen, `/assistant`)
+
+Commands such as *"I spent 450 rupees on groceries today"*, *"Add 5000 rupees as income"*, *"Remind me to pay
+my electricity bill on December 10"*, *"How much did I spend this month?"*, *"Show my savings for the last
+three months"*, *"Save this link in my study materials"*, *"Create a private note"* and *"Show today's AI news"*.
+
+- **Input**: the Web Speech API (English India/US or Tamil) with interim text, Stop (submit) and Cancel
+  (discard), plus microphone permission status. Typing always works as a fallback.
+- **Understanding**: a rule-based parser handles confident, common phrasings instantly, offline and
+  without a GPU. Other input goes to **WebLLM** (in a Web Worker), which fills a flat JSON schema. A model
+  loading indicator shows download progress.
+- **Tool architecture** (`lib/assistant/tools.ts`): every action is a named tool with a Zod schema and a
+  kind (mutation, query, navigation or chat). Model output that doesn't validate is discarded.
+- **Safety**: the recognised text is shown as the user's message. Mutations (add expense/income,
+  reminders, save link, private note) appear as a confirmation card with the parsed fields and
+  Confirm / Edit / Cancel. Arguments are re-validated immediately before writing. AI output never writes
+  to the database on its own.
+- **Queries** answer from Supabase (spending by period/category, savings trend chart, bills due).
+  Navigation commands open the matching page.
+- **Realtime transport (optional)**: when `NEXT_PUBLIC_LIVEKIT_URL` and the `livekit-token` function
+  secrets are set, the microphone can stream over **LiveKit** to a private per-user room. Transcriptions
+  from a LiveKit Agent (`lk.transcription` text stream) go through the same validated pipeline. Tokens
+  are minted server-side (HS256, 10 minutes); the LiveKit secret never reaches the browser.
+- Works without WebGPU: pattern matching, manual forms and text input keep every feature usable.
 
 ### Dashboard (`/overview`)
 

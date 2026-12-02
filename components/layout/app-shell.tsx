@@ -9,12 +9,14 @@ import { InstallPrompt } from "@/components/layout/install-prompt";
 import { QuickActionHost } from "@/components/layout/quick-action-host";
 import { PushProvider } from "@/components/providers/push-provider";
 import { VaultAutoLock } from "@/features/vault/components/vault-auto-lock";
+import { AssistantSheet } from "@/features/assistant/components/assistant-sheet";
 import { RealtimeSync } from "@/components/providers/realtime-sync";
 import { TopNav } from "@/components/layout/top-nav";
 import { VoiceFab } from "@/components/layout/voice-fab";
 import { SetupRequired } from "@/components/shared/setup-required";
 import { ShellSkeleton } from "@/components/shared/loading";
 import { useSettings } from "@/hooks/use-profile";
+import { useAiStore } from "@/stores/ai-store";
 import { isSupabaseConfigured } from "@/lib/env";
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -38,6 +40,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
           <BottomNav />
           <VoiceFab />
+          <AssistantSheet />
         </div>
       </AuthGate>
     </AuthProvider>
@@ -50,16 +53,18 @@ function AuthGate({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-/** Applies the account's saved theme once per session on a new device. */
+/** Applies the account's saved theme and AI model once per session on a new device. */
 function PreferencesSync() {
   const { settings } = useSettings();
   const { setTheme } = useTheme();
+  const setModel = useAiStore((s) => s.setModel);
   const applied = useRef(false);
   useEffect(() => {
     if (settings && !applied.current) {
       applied.current = true;
       setTheme(settings.theme);
+      if (settings.assistant_model) setModel(settings.assistant_model);
     }
-  }, [settings, setTheme]);
+  }, [settings, setTheme, setModel]);
   return null;
 }

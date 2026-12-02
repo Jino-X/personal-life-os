@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
-import { ModulePlaceholder } from "@/components/shared/module-placeholder";
+import { Suspense } from "react";
+import { PageSkeleton } from "@/components/shared/loading";
+import { AssistantPage } from "@/features/assistant/components/assistant-page";
 
 export const metadata: Metadata = { title: "AI Assistant" };
 
 export default function Page() {
-  return <ModulePlaceholder title="AI Assistant" phase={6} />;
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <AssistantPage />
+    </Suspense>
+  );
 }
