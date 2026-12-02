@@ -424,6 +424,119 @@ export type StudyAnnotationRow = {
 
 export type StudySearchHit = { id: string; rank: number; headline: string };
 
+// ---------------------------------------------------------------------------
+// Phase 7 — news + Bible
+// ---------------------------------------------------------------------------
+
+export type NewsFeed = "general" | "ai";
+export type NewsCategory = "india" | "world" | "technology" | "business" | "science" | "ai";
+
+export type NewsArticleRow = {
+  id: string;
+  feed: NewsFeed;
+  category: NewsCategory;
+  language: ContentLanguage;
+  url: string;
+  url_hash: string;
+  title: string;
+  title_hash: string;
+  description: string | null;
+  image_url: string | null;
+  source_name: string;
+  source_url: string | null;
+  ai_topics: string[];
+  trend_score: number;
+  published_at: string | null;
+  fetched_at: string;
+};
+
+export type SavedNewsRow = {
+  id: string;
+  user_id: string;
+  article_id: string | null;
+  url: string;
+  title: string;
+  description: string | null;
+  image_url: string | null;
+  source_name: string | null;
+  feed: NewsFeed | null;
+  category: string | null;
+  language: ContentLanguage | null;
+  published_at: string | null;
+  note: string | null;
+  created_at: string;
+};
+
+export type NewsFetchRunRow = {
+  id: string;
+  feed: NewsFeed;
+  language: ContentLanguage;
+  status: "running" | "ok" | "partial" | "failed";
+  inserted: number;
+  sources_ok: number;
+  sources_failed: number;
+  error: string | null;
+  started_at: string;
+  finished_at: string | null;
+};
+
+export type BibleReadingRow = {
+  id: string;
+  user_id: string;
+  translation_id: string;
+  book_id: string;
+  chapter: number;
+  plan_id: string | null;
+  plan_day: number | null;
+  read_on: string;
+  created_at: string;
+};
+
+export type BibleFavoriteRow = {
+  id: string;
+  user_id: string;
+  translation_id: string;
+  language: ContentLanguage;
+  book_id: string;
+  chapter: number;
+  verse_start: number;
+  verse_end: number | null;
+  reference: string;
+  text_snapshot: string;
+  note: string | null;
+  color: string;
+} & Timestamps;
+
+export type BibleNoteRow = {
+  id: string;
+  user_id: string;
+  book_id: string;
+  chapter: number;
+  verse: number | null;
+  translation_id: string | null;
+  title: string | null;
+  body: string;
+} & Timestamps;
+
+export type PrayerCategory = "request" | "thanksgiving" | "praise" | "confession" | "intercession" | "guidance" | "other";
+export type PrayerStatus = "open" | "answered" | "archived";
+
+export type PrayerJournalRow = {
+  id: string;
+  user_id: string;
+  title: string;
+  body: string | null;
+  category: PrayerCategory;
+  status: PrayerStatus;
+  scripture_ref: string | null;
+  answered_on: string | null;
+  answer_note: string | null;
+  prayed_count: number;
+  last_prayed_at: string | null;
+} & Timestamps;
+
+export type BibleStreak = { current_streak: number; longest_streak: number; total_days: number; read_today: boolean };
+
 export type Database = {
   public: {
     Tables: {
@@ -449,6 +562,13 @@ export type Database = {
       study_materials: Table<StudyMaterialRow, "material_type" | "title">;
       study_material_tags: Table<StudyMaterialTagRow, "material_id" | "tag_id">;
       study_annotations: Table<StudyAnnotationRow, "material_id">;
+      news_articles: Table<NewsArticleRow, "feed" | "category" | "language" | "url" | "url_hash" | "title" | "title_hash" | "source_name">;
+      saved_news: Table<SavedNewsRow, "url" | "title">;
+      news_fetch_runs: Table<NewsFetchRunRow, "feed" | "language">;
+      bible_readings: Table<BibleReadingRow, "translation_id" | "book_id" | "chapter">;
+      bible_favorites: Table<BibleFavoriteRow, "translation_id" | "book_id" | "chapter" | "verse_start" | "reference" | "text_snapshot">;
+      bible_notes: Table<BibleNoteRow, "book_id" | "chapter" | "body">;
+      prayer_journal: Table<PrayerJournalRow, "title">;
     };
     Views: {
       ledger: { Row: LedgerRow; Relationships: [] };
@@ -485,6 +605,7 @@ export type Database = {
       };
       snooze_reminder: { Args: { p_id: string; p_minutes?: number }; Returns: undefined };
       search_study_materials: { Args: { p_query: string; p_limit?: number }; Returns: StudySearchHit[] };
+      bible_streak: { Args: { p_today?: string }; Returns: BibleStreak[] };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

@@ -57,3 +57,10 @@ verify_jwt = true
 
 [functions.livekit-token]
 verify_jwt = true
+
+[functions.fetch-news]
+# Called by pg_cron (x-cron-secret) and by signed-in users (checked in code).
+verify_jwt = false
+
+[functions.bible]
+verify_jwt = true

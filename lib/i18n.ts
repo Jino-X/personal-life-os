@@ -1,0 +1,188 @@
+"use client";
+
+import { useCallback, useState } from "react";
+import { toast } from "sonner";
+import { useSettings } from "@/hooks/use-profile";
+import type { ContentLanguage } from "@/types/database";
+
+/** UI strings for the bilingual sections (Bible & Journal, Daily News, AI News). */
+const STRINGS = {
+  en: {
+    bible: "Bible & Journal",
+    bibleDescription: "Daily verse, devotional, reading plans, notes and your prayer journal.",
+    today: "Today",
+    read: "Read",
+    plans: "Plans",
+    saved: "Saved",
+    journal: "Prayer journal",
+    verseOfDay: "Verse of the day",
+    devotional: "Today's devotional",
+    reflect: "Reflect",
+    pray: "Pray",
+    todaysReading: "Today's reading",
+    noPlan: "Choose a reading plan to get daily Old and New Testament readings.",
+    choosePlan: "Choose a plan",
+    day: "Day",
+    of: "of",
+    markDayRead: "Mark today's reading done",
+    dayDone: "Today's reading is complete",
+    streak: "Current streak",
+    longest: "Longest streak",
+    daysRead: "Days read",
+    days: "days",
+    readingHistory: "Reading history",
+    translation: "Translation",
+    book: "Book",
+    chapter: "Chapter",
+    previous: "Previous",
+    next: "Next",
+    markChapterRead: "Mark chapter as read",
+    chapterRead: "Read today",
+    favorite: "Save verse",
+    addNote: "Add note",
+    copy: "Copy",
+    parallel: "Parallel (EN + தமிழ்)",
+    favorites: "Favorite verses",
+    notes: "Notes",
+    noFavorites: "Tap a verse while reading to save it here.",
+    noNotes: "Notes you add while reading appear here.",
+    newPrayer: "New prayer",
+    open: "Praying",
+    answered: "Answered",
+    archived: "Archived",
+    prayed: "Prayed",
+    markAnswered: "Mark answered",
+    startPlan: "Start plan",
+    currentPlan: "Current plan",
+    restart: "Restart",
+    stop: "Stop plan",
+    couldNotLoad: "Couldn't load this passage",
+    licence: "Licence",
+    news: "Daily News",
+    newsDescription: "Today's headlines from India and the world.",
+    aiNews: "AI News",
+    aiNewsDescription: "Models, research, launches and developer tools.",
+    all: "All",
+    india: "India",
+    world: "World",
+    technology: "Technology",
+    business: "Business",
+    science: "Science",
+    search: "Search headlines",
+    refresh: "Refresh",
+    updated: "Updated",
+    bookmarks: "Bookmarks",
+    summarize: "Summary",
+    noNews: "No articles yet. Refresh to fetch the latest headlines.",
+    source: "Source",
+    trending: "Trending",
+    latest: "Latest",
+    releases: "Releases",
+    research: "Research",
+    launches: "Product launches",
+    devtools: "Developer tools",
+    openOriginal: "Read original",
+  },
+  ta: {
+    bible: "வேதாகமம் & ஜெபக் குறிப்பேடு",
+    bibleDescription: "இன்றைய வசனம், தியானம், வாசிப்புத் திட்டங்கள், குறிப்புகள் மற்றும் ஜெபக் குறிப்பேடு.",
+    today: "இன்று",
+    read: "வாசிக்க",
+    plans: "திட்டங்கள்",
+    saved: "சேமித்தவை",
+    journal: "ஜெபக் குறிப்பேடு",
+    verseOfDay: "இன்றைய வசனம்",
+    devotional: "இன்றைய தியானம்",
+    reflect: "சிந்தியுங்கள்",
+    pray: "ஜெபியுங்கள்",
+    todaysReading: "இன்றைய வாசிப்பு",
+    noPlan: "தினசரி பழைய, புதிய ஏற்பாடு வாசிப்புக்கு ஒரு திட்டத்தைத் தேர்ந்தெடுங்கள்.",
+    choosePlan: "திட்டத்தைத் தேர்ந்தெடு",
+    day: "நாள்",
+    of: "/",
+    markDayRead: "இன்றைய வாசிப்பு முடிந்தது",
+    dayDone: "இன்றைய வாசிப்பு நிறைவு",
+    streak: "தொடர் நாட்கள்",
+    longest: "அதிகபட்ச தொடர்",
+    daysRead: "வாசித்த நாட்கள்",
+    days: "நாட்கள்",
+    readingHistory: "வாசிப்பு வரலாறு",
+    translation: "மொழிபெயர்ப்பு",
+    book: "புத்தகம்",
+    chapter: "அதிகாரம்",
+    previous: "முந்தைய",
+    next: "அடுத்த",
+    markChapterRead: "அதிகாரம் வாசித்தேன்",
+    chapterRead: "இன்று வாசித்தது",
+    favorite: "வசனத்தைச் சேமி",
+    addNote: "குறிப்பு சேர்",
+    copy: "நகலெடு",
+    parallel: "இணை (EN + தமிழ்)",
+    favorites: "பிடித்த வசனங்கள்",
+    notes: "குறிப்புகள்",
+    noFavorites: "வாசிக்கும்போது ஒரு வசனத்தைத் தொட்டு இங்கே சேமிக்கலாம்.",
+    noNotes: "வாசிக்கும்போது சேர்க்கும் குறிப்புகள் இங்கே தோன்றும்.",
+    newPrayer: "புதிய ஜெபம்",
+    open: "ஜெபித்துக்கொண்டிருப்பவை",
+    answered: "பதில் கிடைத்தவை",
+    archived: "காப்பகம்",
+    prayed: "ஜெபித்தேன்",
+    markAnswered: "பதில் கிடைத்தது",
+    startPlan: "திட்டத்தைத் தொடங்கு",
+    currentPlan: "தற்போதைய திட்டம்",
+    restart: "மீண்டும் தொடங்கு",
+    stop: "திட்டத்தை நிறுத்து",
+    couldNotLoad: "இந்தப் பகுதியை ஏற்ற முடியவில்லை",
+    licence: "உரிமம்",
+    news: "இன்றைய செய்திகள்",
+    newsDescription: "இந்தியா மற்றும் உலகின் இன்றைய முக்கியச் செய்திகள்.",
+    aiNews: "செயற்கை நுண்ணறிவு செய்திகள்",
+    aiNewsDescription: "மாடல்கள், ஆய்வுகள், அறிமுகங்கள் மற்றும் டெவலப்பர் கருவிகள்.",
+    all: "அனைத்தும்",
+    india: "இந்தியா",
+    world: "உலகம்",
+    technology: "தொழில்நுட்பம்",
+    business: "வணிகம்",
+    science: "அறிவியல்",
+    search: "செய்திகளைத் தேடு",
+    refresh: "புதுப்பி",
+    updated: "புதுப்பிக்கப்பட்டது",
+    bookmarks: "சேமித்தவை",
+    summarize: "சுருக்கம்",
+    noNews: "இன்னும் செய்திகள் இல்லை. புதுப்பித்து சமீபத்திய செய்திகளைப் பெறுங்கள்.",
+    source: "மூலம்",
+    trending: "பிரபலமானவை",
+    latest: "சமீபத்தியவை",
+    releases: "வெளியீடுகள்",
+    research: "ஆய்வுகள்",
+    launches: "புதிய தயாரிப்புகள்",
+    devtools: "டெவலப்பர் கருவிகள்",
+    openOriginal: "மூலச் செய்தியைப் படிக்க",
+  },
+} as const;
+
+export type StringKey = keyof (typeof STRINGS)["en"];
+
+export function t(lang: ContentLanguage, key: StringKey): string {
+  return STRINGS[lang][key] ?? STRINGS.en[key];
+}
+
+/**
+ * Content language for Bible & News (English / Tamil). Defaults to the account
+ * setting; switching on a page updates the setting so other devices follow.
+ */
+export function useContentLanguage(): [ContentLanguage, (lang: ContentLanguage) => void] {
+  const { settings, save } = useSettings();
+  const [override, setOverride] = useState<ContentLanguage | null>(null);
+  const lang = override ?? settings?.content_language ?? "en";
+  const setLang = useCallback(
+    (next: ContentLanguage) => {
+      setOverride(next);
+      if (settings && settings.content_language !== next) {
+        void save({ content_language: next }).catch(() => toast.error("Couldn't save your language preference."));
+      }
+    },
+    [settings, save],
+  );
+  return [lang, setLang];
+}

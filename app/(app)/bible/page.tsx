@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
-import { ModulePlaceholder } from "@/components/shared/module-placeholder";
+import { Suspense } from "react";
+import { PageSkeleton } from "@/components/shared/loading";
+import { BibleView } from "@/features/bible/components/bible-view";
 
 export const metadata: Metadata = { title: "Bible & Journal" };
 
-export default function Page() {
-  return <ModulePlaceholder title="Bible & Journal" phase={7} />;
+export default function BiblePage() {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <BibleView />
+    </Suspense>
+  );
 }

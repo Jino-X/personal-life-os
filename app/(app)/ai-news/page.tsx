@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
-import { ModulePlaceholder } from "@/components/shared/module-placeholder";
+import { Suspense } from "react";
+import { PageSkeleton } from "@/components/shared/loading";
+import { AiNewsView } from "@/features/news/components/news-views";
 
 export const metadata: Metadata = { title: "AI News" };
 
-export default function Page() {
-  return <ModulePlaceholder title="AI News" phase={7} />;
+export default function AiNewsPage() {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <AiNewsView />
+    </Suspense>
+  );
 }

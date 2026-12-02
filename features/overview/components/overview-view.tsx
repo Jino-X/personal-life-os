@@ -12,6 +12,7 @@ import {
 import { UpcomingBillsWidget } from "@/features/overview/components/bills-widget";
 import { TodayWidget } from "@/features/overview/components/today-widget";
 import { RecentMaterialsWidget, RecentVaultWidget } from "@/features/overview/components/personal-widgets";
+import { DailyWidgets } from "@/features/overview/components/daily-widgets";
 import { useCurrency } from "@/hooks/use-profile";
 
 /**
@@ -49,6 +50,8 @@ export function OverviewView() {
         <RecentVaultWidget />
         <RecentMaterialsWidget />
       </div>
+
+      <DailyWidgets />
     </div>
   );
 }

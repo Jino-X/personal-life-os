@@ -267,4 +267,49 @@ export default async function checks({ db, asUser, alice, bob }) {
     assert(keys.rows[0].n === 0, "bob can read alice's vault keys");
   });
   console.log("✓ vault + library: key metadata, encrypted items/files, storage isolation, FTS (en + ta), pgvector");
+
+  // ------------------------------------------------------------ news + bible
+  await db.query(
+    `insert into public.news_articles (feed, category, language, url, url_hash, title, title_hash, source_name)
+     values ('general', 'india', 'ta', 'https://www.bbc.com/tamil/x', 'h1', 'சென்னையில் மழை', 't1', 'BBC Tamil')`,
+  );
+  await asUser(db, alice, async () => {
+    const read = await db.query("select count(*)::int as n from public.news_articles");
+    assert(read.rows[0].n === 1, "authenticated users cannot read the shared news cache");
+    await expectFailure(
+      db,
+      "insert into public.news_articles (feed, category, language, url, url_hash, title, title_hash, source_name) values ('general','world','en','https://x.y','h2','t','t2','s')",
+      [],
+      "users must not write to the shared news cache",
+    );
+    await db.query(
+      "insert into public.saved_news (user_id, url, title, language) values ($1, 'https://www.bbc.com/tamil/x', 'சென்னையில் மழை', 'ta')",
+      [alice],
+    );
+    for (const d of [0, 1, 2, 5, 6]) {
+      await db.query(
+        "insert into public.bible_readings (user_id, translation_id, book_id, chapter, read_on) values ($1, 'BSB', 'JHN', $2, current_date - $3::int)",
+        [alice, d + 1, d],
+      );
+    }
+    const streak = await db.query("select * from public.bible_streak(current_date)");
+    const s0 = streak.rows[0];
+    assert(s0.current_streak === 3 && s0.longest_streak === 3 && s0.total_days === 5 && s0.read_today, `streak mismatch ${JSON.stringify(s0)}`);
+    await expectFailure(
+      db,
+      "insert into public.bible_readings (user_id, translation_id, book_id, chapter) values ($1, 'BSB', 'john', 1)",
+      [alice],
+      "invalid book id accepted",
+    );
+    await db.query(
+      "insert into public.prayer_journal (user_id, title, status, answered_on) values ($1, 'Family health', 'answered', current_date)",
+      [alice],
+    );
+    await expectFailure(db, "select * from public.bible_cache", [], "users can read the Bible cache");
+  });
+  await asUser(db, bob, async () => {
+    const saved = await db.query("select count(*)::int as n from public.saved_news");
+    assert(saved.rows[0].n === 0, "bob sees alice's bookmarks");
+  });
+  console.log("✓ news + bible: shared read-only cache, bookmarks, streaks, constraints");
 }

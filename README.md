@@ -19,7 +19,7 @@ in Supabase Edge Functions.
 | 4 | Notifications & reminders | ✅ |
 | 5 | Private vault & knowledge library | ✅ |
 | 6 | WebLLM & voice assistant | ✅ |
-| 7 | Trending news, AI news & Bible (English + Tamil) | ⏳ |
+| 7 | Trending news, AI news & Bible (English + Tamil) | ✅ |
 | 8 | Production hardening & deployment | ⏳ |
 
 ## Architecture
@@ -107,6 +107,8 @@ select vault.create_secret('<same value as CRON_SECRET>', 'cron_secret');
 | `dispatch-reminders` | Cron, every 5 min | `x-cron-secret` header (gateway JWT check off) |
 | `push-test` | Settings → Send test | User JWT, 1 per minute |
 | `livekit-token` | Assistant → Realtime voice | User JWT |
+| `fetch-news` | Cron every 2 h + Refresh button | `x-cron-secret` or user JWT (10-minute cooldown) |
+| `bible` | Bible pages | User JWT |
 
 ## Environment variables
 
@@ -268,11 +270,61 @@ three months"*, *"Save this link in my study materials"*, *"Create a private not
   are minted server-side (HS256, 10 minutes); the LiveKit secret never reaches the browser.
 - Works without WebGPU: pattern matching, manual forms and text input keep every feature usable.
 
+### English & Tamil (தமிழ்)
+
+The Bible, Daily News and AI News sections work in **English and Tamil**. A language switch on each page
+(and in Settings → Preferences) sets the content language and translates the section's UI labels. Tamil
+text uses Noto Sans Tamil with taller line height (`:lang(ta)`). Daily Bible reminders are also sent in the
+chosen language.
+
+### Daily News (`/news`) & AI News (`/ai-news`)
+
+- `fetch-news` (Edge Function, every 2 hours via Supabase Cron, plus a manual **Refresh** limited to once
+  per 10 minutes) reads RSS/Atom feeds into a shared `news_articles` cache. Users can read it but only the
+  function can write to it.
+  - **English**: Google News India topic feeds plus The Hindu and BBC for India, World, Technology,
+    Business and Science.
+  - **Tamil**: Google News Tamil topic feeds (sources such as Daily Thanthi, Dinamani, Hindu Tamil) and
+    BBC Tamil.
+  - **AI**: OpenAI, Google DeepMind, Google AI, Microsoft AI, Hugging Face, TechCrunch, The Verge, MIT
+    Technology Review, arXiv cs.CL, Google News searches for Anthropic, Meta AI and open-source LLMs, and
+    a Tamil AI search.
+- Deduplication by normalised URL (tracking parameters stripped) and normalised title. AI stories are
+  tagged by topic (OpenAI, Google, Anthropic, Meta, Microsoft, open source, research, releases, launches,
+  dev tools) and get a **trend score** from cross-source coverage in the last 48 hours.
+- Headlines with source attribution, published time, thumbnail when available, short description and a
+  link to the original. Also search, categories (Trending, Latest, Releases, Research, Product launches,
+  Developer tools, plus company filters), bookmarks (`saved_news` keeps a snapshot) and on-device AI
+  summaries cached in IndexedDB.
+- `prune_news()` keeps the cache to 14 days.
+
+### Bible & Journal (`/bible`)
+
+- Text comes through the `bible` Edge Function (a signed-in-only proxy with a 90-day cache in
+  `bible_cache`) from the **Free Use Bible API** (bible.helloao.org), which serves public-domain and
+  openly licensed translations. That includes 50+ English ones (default **BSB**, Berean Standard Bible,
+  public domain) and the Tamil **Indian Revised Version** (`tam_irv`, CC BY-SA) and **Tamil Contemporary**
+  (`tam_tcv`). Licence links appear under each chapter. API.Bible can be enabled with `API_BIBLE_KEY` for
+  more licensed translations. No copyrighted text is bundled with the app.
+- **Today**: verse of the day, a short original devotional (English and Tamil) with a reflection question
+  and prayer, today's reading from the active plan, reading streaks (`bible_streak()`) and history.
+- **Read**: 66 books with English and Tamil names, chapter navigation, translation picker, **parallel
+  English and Tamil view**, and verse actions (save to favorites, add a note, copy).
+- **Plans**: Bible in a year (Old Testament plus New Testament & Psalms daily, all 1,189 chapters), New
+  Testament in 90 days, Gospels in 30 days, and Psalms & Proverbs in a month, with progress tracking.
+- **Saved**: favorite verses (text snapshot, reference, translation) and notes.
+- **Prayer journal**: requests, thanksgiving, praise and more; a "prayed" counter, and marking prayers
+  answered with a date and note.
+- Daily reminders: Settings → Notifications → Daily Bible reminder (delivered by `dispatch-reminders`).
+
 ### Dashboard (`/overview`)
 
-Monthly income, expenses, remaining balance, total savings, savings rate, a 6-month income/expense
-comparison, the category breakdown, recent transactions, budgets and quick actions. All figures are queried
-from Supabase; nothing is hard-coded.
+Monthly income, expenses, remaining balance, total savings and savings rate. A 6-month income/expense
+comparison, category breakdown, recent transactions, budgets, upcoming bills, and today's tasks and
+reminders. Recently added vault items and study materials. Today's trending headlines, the latest AI news,
+the verse of the day and today's Bible reading plan. Quick actions: add expense or income, upload a bill,
+add a reminder, create a secure note, add study material, and start the voice assistant. All figures
+are queried from Supabase; nothing is hard-coded.
 
 ## Security notes
 
