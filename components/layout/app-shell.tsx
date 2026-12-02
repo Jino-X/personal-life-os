@@ -7,6 +7,7 @@ import { AppSidebar } from "@/components/layout/app-sidebar";
 import { BottomNav } from "@/components/layout/bottom-nav";
 import { InstallPrompt } from "@/components/layout/install-prompt";
 import { QuickActionHost } from "@/components/layout/quick-action-host";
+import { PushProvider } from "@/components/providers/push-provider";
 import { RealtimeSync } from "@/components/providers/realtime-sync";
 import { TopNav } from "@/components/layout/top-nav";
 import { VoiceFab } from "@/components/layout/voice-fab";
@@ -22,6 +23,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <AuthGate>
         <PreferencesSync />
         <RealtimeSync />
+        <PushProvider />
         <QuickActionHost />
         <div className="flex min-h-dvh">
           <AppSidebar />

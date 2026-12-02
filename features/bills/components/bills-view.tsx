@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
+  AlarmClock,
   AlertCircle,
   CalendarClock,
   CheckCircle2,
@@ -25,12 +26,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { ListSkeleton } from "@/components/shared/loading";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState, ErrorState } from "@/components/shared/states";
 import { AttachmentPreview, BillEditDialog, MarkPaidDialog, billAmountLabel, type MarkPaidHandler } from "@/features/bills/components/bill-dialogs";
+import { BillRemindersSection, RemindersPanel } from "@/features/bills/components/reminders-panel";
 import { refreshBills, useBills } from "@/features/bills/hooks";
 import { getSupabase } from "@/lib/supabase/client";
 import { toErrorMessage } from "@/lib/errors";
@@ -70,18 +73,11 @@ export function DueBadge({ bill }: { bill: BillRow }) {
   );
 }
 
-export function BillsView({
-  extraActions,
-  markPaid,
-  detailExtras,
-}: {
-  extraActions?: React.ReactNode;
-  markPaid?: MarkPaidHandler;
-  detailExtras?: (bill: BillRow) => React.ReactNode;
-}) {
+export function BillsView({ markPaid }: { markPaid?: MarkPaidHandler }) {
   const router = useRouter();
   const params = useSearchParams();
   const open = useQuickActions((s) => s.open);
+  const view = params.get("tab") === "reminders" ? "reminders" : "bills";
   const [filter, setFilter] = useState<BillFilter>("upcoming");
   const bills = useBills(filter);
   const [selected, setSelected] = useState<BillRow | null>(null);
@@ -92,13 +88,14 @@ export function BillsView({
     const action = params.get("action");
     const billId = params.get("bill");
     if (action === "upload") open({ type: "upload-bill" });
+    if (action === "reminder") open({ type: "reminder" });
     if (billId) {
       getBill(getSupabase(), billId)
         .then(setSelected)
         .catch(() => toast.error("That bill could not be found."));
     }
-    if (action || billId) router.replace("/bills", { scroll: false });
-  }, [params, open, router]);
+    if (action || billId) router.replace(view === "reminders" ? "/bills?tab=reminders" : "/bills", { scroll: false });
+  }, [params, open, router, view]);
 
   const remove = async (bill: BillRow) => {
     try {
@@ -120,7 +117,9 @@ export function BillsView({
         description="Upload bills, track due dates and get reminded before they're due."
         actions={
           <>
-            {extraActions}
+            <Button variant="outline" onClick={() => open({ type: "reminder" })}>
+              <AlarmClock /> Add reminder
+            </Button>
             <Button onClick={() => open({ type: "upload-bill" })}>
               <Upload /> Upload bill
             </Button>
@@ -128,14 +127,28 @@ export function BillsView({
         }
       />
 
-      <Tabs value={filter} onValueChange={(v) => setFilter(v as BillFilter)}>
+      <Tabs value={view} onValueChange={(v) => router.replace(v === "reminders" ? "/bills?tab=reminders" : "/bills", { scroll: false })}>
         <TabsList>
-          <TabsTrigger value="upcoming">Unpaid</TabsTrigger>
-          <TabsTrigger value="overdue">Overdue</TabsTrigger>
-          <TabsTrigger value="paid">Paid</TabsTrigger>
-          <TabsTrigger value="all">All</TabsTrigger>
+          <TabsTrigger value="bills">Bills</TabsTrigger>
+          <TabsTrigger value="reminders">Reminders</TabsTrigger>
         </TabsList>
-      </Tabs>
+        <TabsContent value="reminders" className="mt-4">
+          <RemindersPanel />
+        </TabsContent>
+        <TabsContent value="bills" className="mt-4">
+      <ToggleGroup
+        type="single"
+        variant="outline"
+        size="sm"
+        value={filter}
+        onValueChange={(v) => v && setFilter(v as BillFilter)}
+        aria-label="Filter bills"
+      >
+        <ToggleGroupItem value="upcoming">Unpaid</ToggleGroupItem>
+        <ToggleGroupItem value="overdue">Overdue</ToggleGroupItem>
+        <ToggleGroupItem value="paid">Paid</ToggleGroupItem>
+        <ToggleGroupItem value="all">All</ToggleGroupItem>
+      </ToggleGroup>
 
       <div className="mt-4">
         {bills.error && !bills.data ? (
@@ -215,6 +228,8 @@ export function BillsView({
           </ul>
         )}
       </div>
+        </TabsContent>
+      </Tabs>
 
       <Sheet open={selected !== null} onOpenChange={(o) => !o && setSelected(null)}>
         <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
@@ -245,7 +260,7 @@ export function BillsView({
                     <CheckCircle2 className="size-3" /> Recorded in Finance
                   </Badge>
                 )}
-                {detailExtras?.(selected)}
+                <BillRemindersSection bill={selected} />
                 <AttachmentPreview bill={selected} />
                 <div className="flex flex-wrap gap-2">
                   {selected.status === "unpaid" && (

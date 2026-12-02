@@ -9,6 +9,9 @@ const ExpenseFormDialog = dynamic(() =>
 const IncomeFormDialog = dynamic(() =>
   import("@/features/finance/components/income-form-dialog").then((m) => m.IncomeFormDialog),
 );
+const ReminderDialog = dynamic(() =>
+  import("@/features/bills/components/reminder-dialog").then((m) => m.ReminderDialog),
+);
 const BillUploadDialog = dynamic(() =>
   import("@/features/bills/components/bill-upload-dialog").then((m) => m.BillUploadDialog),
 );
@@ -42,6 +45,8 @@ export function QuickActionHost() {
           origin={action.origin}
         />
       );
+    case "reminder":
+      return <ReminderDialog open onOpenChange={onOpenChange} defaults={action.defaults} />;
     case "upload-bill":
       return <BillUploadDialog open onOpenChange={onOpenChange} />;
     default:

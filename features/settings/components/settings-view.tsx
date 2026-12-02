@@ -1,6 +1,7 @@
 "use client";
 
 import { PageHeader } from "@/components/shared/page-header";
+import { NotificationsSection } from "@/features/settings/components/notifications-section";
 import { PreferencesSection } from "@/features/settings/components/preferences-section";
 import { ProfileSection } from "@/features/settings/components/profile-section";
 import { DeviceSection, SecuritySection } from "@/features/settings/components/security-section";
@@ -8,10 +9,11 @@ import { DeviceSection, SecuritySection } from "@/features/settings/components/s
 export function SettingsView() {
   return (
     <div className="space-y-6">
-      <PageHeader title="Settings" description="Profile, preferences, security and this device." />
+      <PageHeader title="Settings" description="Profile, preferences, notifications, security and this device." />
       <div className="grid gap-6">
         <ProfileSection />
         <PreferencesSection />
+        <NotificationsSection />
         <SecuritySection />
         <DeviceSection />
       </div>

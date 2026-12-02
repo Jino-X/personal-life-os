@@ -16,7 +16,7 @@ in Supabase Edge Functions.
 | 1 | Foundation, design system, authentication, PWA | ✅ |
 | 2 | Finance & transaction management | ✅ |
 | 3 | Bill OCR & AI extraction | ✅ |
-| 4 | Notifications & reminders | ⏳ |
+| 4 | Notifications & reminders | ✅ |
 | 5 | Private vault & knowledge library | ⏳ |
 | 6 | WebLLM & voice assistant | ⏳ |
 | 7 | Trending news, AI news & Bible (English + Tamil) | ⏳ |
@@ -87,6 +87,26 @@ The service worker registers only in production builds (`npm run build && npm st
    disable sign-ups (this is a single-person app) and set `NEXT_PUBLIC_ALLOW_SIGNUP=false`.
 5. Copy the project URL and publishable key into `.env.local`.
 
+## Edge Functions & Cron
+
+```bash
+supabase secrets set --env-file supabase/functions/.env   # APP_URL, CRON_SECRET, ONESIGNAL_*, LIVEKIT_*
+supabase functions deploy                                  # deploys every function in supabase/functions
+npm run functions:check                                    # deno check (requires Deno 2)
+```
+
+Then store the project URL and the same cron secret in Vault (SQL editor) so `pg_cron` can call the functions:
+
+```sql
+select vault.create_secret('https://<project-ref>.supabase.co', 'project_url');
+select vault.create_secret('<same value as CRON_SECRET>', 'cron_secret');
+```
+
+| Function | Trigger | Auth |
+| -------- | ------- | ---- |
+| `dispatch-reminders` | Cron, every 5 min | `x-cron-secret` header (gateway JWT check off) |
+| `push-test` | Settings → Send test | User JWT, 1 per minute |
+
 ## Environment variables
 
 See [`.env.example`](.env.example). Only browser-safe values are `NEXT_PUBLIC_*`: the Supabase URL and
@@ -152,6 +172,30 @@ on the device:
 Without WebGPU, or when on-device AI is switched off, pattern matching and manual entry still work. The AI
 model (default Qwen2.5-1.5B, about 1.6 GB) downloads only after the user opts in and is cached by the
 browser afterwards.
+
+### Reminders & notifications (`/bills?tab=reminders`, bell icon)
+
+- **Bill reminders** for electricity, internet, phone, rent, credit cards, subscriptions, insurance, loans,
+  water, gas and custom bills. A bill with a due date gets reminders on the due date and/or 1, 3, 5 or 7
+  days before (or any custom number of days), at a chosen time in the user's time zone. The
+  `schedule_bill_reminders` trigger keeps `bill_reminders` in sync when the due date, schedule or status
+  changes.
+- **Custom schedules**: extra date/time reminders per bill, plus standalone one-time or recurring
+  (daily/weekly/monthly/yearly) reminders. Snooze, mark done and cancel are supported.
+- **Mark paid** (`mark_bill_paid` RPC): sets the payment date, optionally records the expense, cancels
+  pending reminders and creates the next bill of a recurring series exactly once (`series_parent_id`).
+- **Dispatch**: Supabase Cron runs `dispatch-reminders` every 5 minutes through `pg_net`. It claims due
+  reminders with `FOR UPDATE SKIP LOCKED`, writes a `notifications` row keyed by `(user_id, dedupe_key)`
+  **before** sending (so a reminder can never be delivered twice), sends Web Push through OneSignal's
+  REST API with the notification id as idempotency key, and stores the outcome. Daily Bible reminders are
+  sent in the user's chosen language (English or Tamil).
+- **Notification center**: the unread badge, history, mark read/delete, and a live toast via Realtime.
+- **Settings → Notifications**: enable push on this device (OneSignal Web SDK, logged in with the Supabase
+  user id as `external_id`), default reminder time, daily Bible reminder, and a test notification
+  (`push-test` function). iOS users are guided to install the PWA first.
+
+The OneSignal REST API key, the service-role key and the cron secret exist only as Edge Function secrets
+(`supabase/functions/.env.example`). Only the public OneSignal App ID is used in the browser.
 
 ### Dashboard (`/overview`)
 

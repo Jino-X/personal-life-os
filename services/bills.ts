@@ -155,42 +155,6 @@ export async function saveConfirmedBill(supabase: Client, input: SaveBillInput):
   }
 }
 
-/** Phase-3 mark-as-paid (phase 4 replaces this with the mark_bill_paid RPC). */
-export async function markBillPaidSimple(
-  supabase: Client,
-  bill: BillRow,
-  options: { paidOn: string; recordExpense: boolean; amount?: number; paymentMethodId?: string | null },
-): Promise<BillRow> {
-  let transactionId = bill.transaction_id;
-  const amount = options.amount ?? bill.amount ?? 0;
-  if (options.recordExpense && !transactionId && amount > 0) {
-    const { data, error } = await supabase
-      .from("transactions")
-      .insert({
-        user_id: bill.user_id,
-        amount,
-        currency: bill.currency,
-        category_id: bill.category_id,
-        payment_method_id: options.paymentMethodId ?? null,
-        merchant: bill.merchant ?? bill.title,
-        description: bill.description ?? bill.title,
-        spent_on: options.paidOn,
-        origin: "bill",
-        bill_id: bill.id,
-      })
-      .select("id")
-      .single();
-    if (error) throw error;
-    transactionId = data.id;
-  }
-  return updateBill(supabase, bill.id, {
-    status: "paid",
-    paid_on: options.paidOn,
-    amount,
-    transaction_id: transactionId,
-  });
-}
-
 export function extractionJson(value: unknown): Json {
   return JSON.parse(JSON.stringify(value ?? null)) as Json;
 }

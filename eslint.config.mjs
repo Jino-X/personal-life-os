@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Deno Edge Functions are checked with `deno check` (npm run functions:check).
+    "supabase/functions/**",
+    "public/sw.js",
   ]),
 ]);
 

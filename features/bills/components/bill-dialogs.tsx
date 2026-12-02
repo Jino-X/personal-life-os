@@ -15,7 +15,8 @@ import { refreshBills } from "@/features/bills/hooks";
 import { getSupabase } from "@/lib/supabase/client";
 import { toErrorMessage } from "@/lib/errors";
 import { formatCurrency, toISODate } from "@/lib/format";
-import { billFileUrl, markBillPaidSimple } from "@/services/bills";
+import { billFileUrl } from "@/services/bills";
+import { markBillPaid } from "@/services/reminders";
 import type { BillRow } from "@/types/database";
 
 export function BillEditDialog({ bill, onOpenChange }: { bill: BillRow | null; onOpenChange: (open: boolean) => void }) {
@@ -53,7 +54,7 @@ export type MarkPaidHandler = (
 ) => Promise<void>;
 
 const defaultMarkPaid: MarkPaidHandler = async (bill, options) => {
-  await markBillPaidSimple(getSupabase(), bill, options);
+  await markBillPaid(getSupabase(), bill.id, options);
 };
 
 export function MarkPaidDialog({

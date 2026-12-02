@@ -76,6 +76,15 @@ const STUBS = /* sql */ `
   create view vault.decrypted_secrets as select ''::text as name, ''::text as decrypted_secret where false;
 
   create publication supabase_realtime;
+
+  -- Supabase grants API roles access to new objects by default; RLS and
+  -- explicit REVOKEs in migrations then narrow it down.
+  grant usage on schema public, storage, extensions, auth to anon, authenticated, service_role;
+  alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+  alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+  alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+  grant all on all tables in schema storage to authenticated, service_role;
+  grant execute on all functions in schema auth to authenticated, anon;
 `;
 
 /** Strip statements PGlite cannot run but that are valid on Supabase. */
@@ -126,16 +135,6 @@ async function asUser(db, userId, fn) {
 async function smokeTest(db) {
   const alice = "00000000-0000-4000-8000-00000000000a";
   const bob = "00000000-0000-4000-8000-00000000000b";
-
-  // Grants mirror Supabase defaults for the API roles.
-  await db.exec(`
-    grant usage on schema public, storage, extensions to anon, authenticated, service_role;
-    grant all on all tables in schema public to authenticated, service_role;
-    grant all on all sequences in schema public to authenticated, service_role;
-    grant all on all tables in schema storage to authenticated, service_role;
-    grant execute on all functions in schema auth to authenticated, anon;
-    grant usage on schema auth to authenticated, anon;
-  `);
 
   await db.exec(`insert into auth.users (id, email, raw_user_meta_data) values
     ('${alice}', 'alice@example.com', '{"full_name":"Alice"}'),

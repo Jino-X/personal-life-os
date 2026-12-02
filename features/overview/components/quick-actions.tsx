@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Mic, Minus, Plus, Upload, type LucideIcon } from "lucide-react";
+import { AlarmClock, Mic, Minus, Plus, Upload, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useQuickActions, type QuickAction } from "@/stores/quick-actions-store";
 
@@ -12,6 +12,7 @@ export const QUICK_ACTIONS: Item[] = [
   { label: "Add expense", icon: Minus, action: { type: "expense" } },
   { label: "Add income", icon: Plus, action: { type: "income" } },
   { label: "Upload bill", icon: Upload, action: { type: "upload-bill" } },
+  { label: "Add reminder", icon: AlarmClock, action: { type: "reminder" } },
   { label: "Voice assistant", icon: Mic, href: "/assistant?listen=1" },
 ];
 

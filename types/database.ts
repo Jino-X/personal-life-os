@@ -266,6 +266,7 @@ export type BillRow = {
   extraction: Json | null;
   extraction_source: ExtractionSource | null;
   needs_review: boolean;
+  series_parent_id: string | null;
 } & Timestamps;
 
 export type BillDuplicateRow = {
@@ -277,6 +278,53 @@ export type BillDuplicateRow = {
   amount: number | null;
   status: BillStatus;
   match_reason: string;
+};
+
+// ---------------------------------------------------------------------------
+// Phase 4 — reminders + notifications
+// ---------------------------------------------------------------------------
+
+export type ReminderKind = "auto" | "custom" | "standalone";
+export type ReminderStatus = "pending" | "processing" | "sent" | "failed" | "cancelled" | "skipped" | "done";
+export type ReminderRecurrence = "none" | "daily" | "weekly" | "monthly" | "yearly";
+
+export type BillReminderRow = {
+  id: string;
+  user_id: string;
+  bill_id: string | null;
+  kind: ReminderKind;
+  title: string;
+  notes: string | null;
+  remind_at: string;
+  offset_days: number | null;
+  recurrence: ReminderRecurrence;
+  status: ReminderStatus;
+  attempts: number;
+  sent_at: string | null;
+  completed_at: string | null;
+  last_error: string | null;
+} & Timestamps;
+
+export type NotificationKind = "bill_reminder" | "reminder" | "bible" | "system" | "test";
+
+export type NotificationRow = {
+  id: string;
+  user_id: string;
+  reminder_id: string | null;
+  bill_id: string | null;
+  kind: NotificationKind;
+  title: string;
+  body: string | null;
+  url: string | null;
+  dedupe_key: string;
+  channel: "push" | "in_app";
+  status: "pending" | "sent" | "failed" | "in_app";
+  provider_id: string | null;
+  error: string | null;
+  scheduled_for: string | null;
+  sent_at: string | null;
+  read_at: string | null;
+  created_at: string;
 };
 
 export type Database = {
@@ -292,6 +340,8 @@ export type Database = {
       savings_goals: Table<SavingsGoalRow, "name" | "target_amount">;
       savings_contributions: Table<SavingsContributionRow, "goal_id" | "amount">;
       bills: Table<BillRow, "title">;
+      bill_reminders: Table<BillReminderRow, "title" | "remind_at">;
+      notifications: Table<NotificationRow, "user_id" | "kind" | "title" | "dedupe_key">;
     };
     Views: {
       ledger: { Row: LedgerRow; Relationships: [] };
@@ -316,6 +366,17 @@ export type Database = {
         };
         Returns: BillDuplicateRow[];
       };
+      mark_bill_paid: {
+        Args: {
+          p_bill_id: string;
+          p_paid_on?: string;
+          p_amount?: number | null;
+          p_record_expense?: boolean;
+          p_payment_method_id?: string | null;
+        };
+        Returns: string | null;
+      };
+      snooze_reminder: { Args: { p_id: string; p_minutes?: number }; Returns: undefined };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { Brand } from "@/components/layout/brand";
 import { NAV_ITEMS, isActive } from "@/components/layout/nav-config";
+import { NotificationBell } from "@/components/layout/notification-bell";
 import { SyncStatus } from "@/components/layout/sync-status";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { UserMenu } from "@/components/layout/user-menu";
@@ -24,6 +25,7 @@ export function TopNav({ actions }: { actions?: ReactNode }) {
         <div className="ml-auto flex items-center gap-1">
           <SyncStatus />
           {actions}
+          <NotificationBell />
           <ThemeToggle />
           <UserMenu />
         </div>

@@ -120,4 +120,92 @@ export default async function checks({ db, asUser, alice, bob }) {
     assert(seen.rows[0].n === 0, "bob can list alice's bill files");
   });
   console.log("✓ bills: duplicate detection, storage isolation, constraints");
+
+  // -------------------------------------------------------------- reminders
+  await asUser(db, alice, async () => {
+    const bill = await db.query(
+      `insert into public.bills (user_id, title, bill_type, amount, due_date, reminder_offsets, recurrence)
+       values ($1, 'Rent', 'rent', 15000, current_date + 10, '{0,3,7}', 'monthly') returning id`,
+      [alice],
+    );
+    const billId = bill.rows[0].id;
+    const reminders = await db.query(
+      "select count(*)::int as n from public.bill_reminders where bill_id = $1 and status = 'pending' and kind = 'auto'",
+      [billId],
+    );
+    assert(reminders.rows[0].n === 3, `expected 3 auto reminders, got ${reminders.rows[0].n}`);
+
+    await db.query("update public.bills set reminder_offsets = '{1}' where id = $1", [billId]);
+    const rescheduled = await db.query(
+      "select count(*)::int as n from public.bill_reminders where bill_id = $1 and status = 'pending'",
+      [billId],
+    );
+    assert(rescheduled.rows[0].n === 1, "rescheduling did not replace auto reminders");
+
+    await expectFailure(
+      db,
+      "insert into public.bill_reminders (user_id, bill_id, kind, title, remind_at, offset_days) values ($1, $2, 'auto', 'x', now(), 1)",
+      [alice, billId],
+      "users must not insert auto reminders directly",
+    );
+
+    const next = await db.query("select public.mark_bill_paid($1, current_date, 15000, true, null) as next_id", [billId]);
+    assert(next.rows[0].next_id, "recurring bill did not create the next bill");
+    const paid = await db.query("select status, transaction_id from public.bills where id = $1", [billId]);
+    assert(paid.rows[0].status === "paid" && paid.rows[0].transaction_id, "bill not marked paid with expense");
+    const cancelled = await db.query(
+      "select count(*)::int as n from public.bill_reminders where bill_id = $1 and status = 'pending'",
+      [billId],
+    );
+    assert(cancelled.rows[0].n === 0, "paid bill still has pending reminders");
+    const again = await db.query("select public.mark_bill_paid($1) as next_id", [billId]);
+    assert(again.rows[0].next_id === null, "paying twice created another bill");
+    const nextReminders = await db.query(
+      "select count(*)::int as n from public.bill_reminders where bill_id = $1 and status = 'pending'",
+      [next.rows[0].next_id],
+    );
+    assert(nextReminders.rows[0].n === 1, "next bill in series has no reminders");
+
+    await expectFailure(
+      db,
+      "select public.claim_due_reminders(10)",
+      [],
+      "authenticated users must not call claim_due_reminders",
+    );
+    await expectFailure(
+      db,
+      "insert into public.notifications (user_id, kind, title, dedupe_key) values ($1, 'system', 'x', 'k')",
+      [alice],
+      "users must not insert notifications",
+    );
+  });
+
+  // Dispatch path as service_role: claim → notify (dedupe) → finalize.
+  await db.exec("begin");
+  try {
+    await db.query(
+      `insert into public.bill_reminders (user_id, kind, title, remind_at, recurrence)
+       values ($1, 'standalone', 'Call mom', now() - interval '1 minute', 'weekly')`,
+      [alice],
+    );
+    await db.exec("set local role service_role");
+    const claimed = await db.query("select * from public.claim_due_reminders(50)");
+    const mine = claimed.rows.find((r) => r.title === "Call mom");
+    assert(mine, "due standalone reminder was not claimed");
+    const second = await db.query("select * from public.claim_due_reminders(50)");
+    assert(!second.rows.some((r) => r.id === mine.id), "reminder claimed twice");
+    const insert = `insert into public.notifications (user_id, reminder_id, kind, title, dedupe_key)
+                    values ($1, $2, 'reminder', 'Call mom', $3) on conflict (user_id, dedupe_key) do nothing returning id`;
+    const first = await db.query(insert, [alice, mine.id, `reminder:${mine.id}`]);
+    const dup = await db.query(insert, [alice, mine.id, `reminder:${mine.id}`]);
+    assert(first.rows.length === 1 && dup.rows.length === 0, "notification dedupe failed");
+    await db.query("select public.finalize_reminder($1, 'sent')", [mine.id]);
+    const following = await db.query(
+      "select count(*)::int as n from public.bill_reminders where title = 'Call mom' and status = 'pending' and remind_at > now()",
+    );
+    assert(following.rows[0].n === 1, "recurring standalone reminder did not schedule its next occurrence");
+  } finally {
+    await db.exec("rollback");
+  }
+  console.log("✓ reminders: scheduling, rescheduling, mark paid + recurrence, claim/dedupe/finalize, privileges");
 }
