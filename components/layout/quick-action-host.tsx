@@ -9,6 +9,9 @@ const ExpenseFormDialog = dynamic(() =>
 const IncomeFormDialog = dynamic(() =>
   import("@/features/finance/components/income-form-dialog").then((m) => m.IncomeFormDialog),
 );
+const BillUploadDialog = dynamic(() =>
+  import("@/features/bills/components/bill-upload-dialog").then((m) => m.BillUploadDialog),
+);
 
 /** Renders whichever create/edit dialog was requested through useQuickActions. */
 export function QuickActionHost() {
@@ -39,6 +42,8 @@ export function QuickActionHost() {
           origin={action.origin}
         />
       );
+    case "upload-bill":
+      return <BillUploadDialog open onOpenChange={onOpenChange} />;
     default:
       return null;
   }

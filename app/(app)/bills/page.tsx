@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
-import { ModulePlaceholder } from "@/components/shared/module-placeholder";
+import { Suspense } from "react";
+import { PageSkeleton } from "@/components/shared/loading";
+import { BillsView } from "@/features/bills/components/bills-view";
 
 export const metadata: Metadata = { title: "Bills & Reminders" };
 
-export default function Page() {
-  return <ModulePlaceholder title="Bills & Reminders" phase={3} />;
+export default function BillsPage() {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <BillsView />
+    </Suspense>
+  );
 }

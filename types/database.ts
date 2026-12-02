@@ -108,6 +108,7 @@ export type TransactionRow = {
   tags: string[];
   spent_on: string;
   origin: TransactionOrigin;
+  bill_id: string | null;
 } & Timestamps;
 
 export type Recurrence = "none" | "weekly" | "monthly" | "yearly";
@@ -209,6 +210,75 @@ export type BudgetStatusRow = {
 };
 export type SavingsTrendRow = { month: string; contributed: number; cumulative: number };
 
+// ---------------------------------------------------------------------------
+// Phase 3 — bills
+// ---------------------------------------------------------------------------
+
+export const BILL_TYPES = [
+  "electricity",
+  "internet",
+  "phone",
+  "rent",
+  "credit_card",
+  "subscription",
+  "water",
+  "gas",
+  "insurance",
+  "loan",
+  "shopping",
+  "food",
+  "medical",
+  "education",
+  "other",
+  "custom",
+] as const;
+export type BillType = (typeof BILL_TYPES)[number];
+export type BillStatus = "unpaid" | "paid" | "cancelled";
+export type BillRecurrence = "none" | "weekly" | "monthly" | "quarterly" | "yearly";
+export type ExtractionSource = "webllm" | "heuristic" | "manual";
+
+export type BillRow = {
+  id: string;
+  user_id: string;
+  title: string;
+  merchant: string | null;
+  bill_number: string | null;
+  bill_type: BillType;
+  amount: number | null;
+  subtotal: number | null;
+  tax_amount: number | null;
+  currency: string;
+  bill_date: string | null;
+  due_date: string | null;
+  status: BillStatus;
+  paid_on: string | null;
+  category_id: string | null;
+  transaction_id: string | null;
+  description: string | null;
+  recurrence: BillRecurrence;
+  reminders_enabled: boolean;
+  reminder_offsets: number[];
+  reminder_time: string | null;
+  attachment_path: string | null;
+  attachment_mime: string | null;
+  attachment_size: number | null;
+  ocr_text: string | null;
+  extraction: Json | null;
+  extraction_source: ExtractionSource | null;
+  needs_review: boolean;
+} & Timestamps;
+
+export type BillDuplicateRow = {
+  id: string;
+  title: string;
+  merchant: string | null;
+  bill_number: string | null;
+  bill_date: string | null;
+  amount: number | null;
+  status: BillStatus;
+  match_reason: string;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -221,6 +291,7 @@ export type Database = {
       budgets: Table<BudgetRow, "amount">;
       savings_goals: Table<SavingsGoalRow, "name" | "target_amount">;
       savings_contributions: Table<SavingsContributionRow, "goal_id" | "amount">;
+      bills: Table<BillRow, "title">;
     };
     Views: {
       ledger: { Row: LedgerRow; Relationships: [] };
@@ -235,6 +306,16 @@ export type Database = {
       };
       budget_status: { Args: { p_on?: string }; Returns: BudgetStatusRow[] };
       savings_trend: { Args: { p_months?: number }; Returns: SavingsTrendRow[] };
+      find_bill_duplicates: {
+        Args: {
+          p_merchant: string | null;
+          p_bill_number?: string | null;
+          p_bill_date?: string | null;
+          p_amount?: number | null;
+          p_exclude?: string | null;
+        };
+        Returns: BillDuplicateRow[];
+      };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

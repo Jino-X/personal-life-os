@@ -85,4 +85,39 @@ export default async function checks({ db, asUser, alice, bob }) {
     assert(seen.rows[0].n === 0, "bob can see alice's transactions");
   });
   console.log("✓ finance: seeding, ownership FKs, RLS, reports, savings sync");
+
+  // ------------------------------------------------------------------ bills
+  await asUser(db, alice, async () => {
+    await db.query(
+      `insert into public.bills (user_id, title, merchant, bill_number, bill_date, amount)
+       values ($1, 'TNEB', 'TANGEDCO', 'EB-1001', '2026-11-01', 1520.00)`,
+      [alice],
+    );
+    const byNumber = await db.query("select * from public.find_bill_duplicates('Tangedco Ltd', 'eb-1001', null, null)");
+    assert(byNumber.rows.length === 1, "duplicate by bill number not detected");
+    const byTriple = await db.query("select * from public.find_bill_duplicates('TANGEDCO', null, '2026-11-01', 1520)");
+    assert(byTriple.rows.length === 1, "duplicate by merchant/date/amount not detected");
+    const none = await db.query("select * from public.find_bill_duplicates('Airtel', 'X-1', '2026-11-01', 999)");
+    assert(none.rows.length === 0, "false positive duplicate");
+
+    await db.query(`insert into storage.objects (bucket_id, name) values ('bills', $1)`, [`${alice}/b1/file.pdf`]);
+    await expectFailure(
+      db,
+      `insert into storage.objects (bucket_id, name) values ('bills', $1)`,
+      [`${bob}/b1/file.pdf`],
+      "storage policy allowed writing into another user's folder",
+    );
+    await expectFailure(
+      db,
+      `insert into public.bills (user_id, title, status) values ($1, 'x', 'paid')`,
+      [alice],
+      "paid bill without paid_on was accepted",
+    );
+  });
+  await db.query(`insert into storage.objects (bucket_id, name) values ('bills', $1)`, [`${alice}/b2/kept.pdf`]);
+  await asUser(db, bob, async () => {
+    const seen = await db.query("select count(*)::int as n from storage.objects where bucket_id = 'bills'");
+    assert(seen.rows[0].n === 0, "bob can list alice's bill files");
+  });
+  console.log("✓ bills: duplicate detection, storage isolation, constraints");
 }

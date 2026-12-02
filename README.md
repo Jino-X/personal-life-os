@@ -15,7 +15,7 @@ in Supabase Edge Functions.
 | ----- | ----- | ------ |
 | 1 | Foundation, design system, authentication, PWA | ✅ |
 | 2 | Finance & transaction management | ✅ |
-| 3 | Bill OCR & AI extraction | ⏳ |
+| 3 | Bill OCR & AI extraction | ✅ |
 | 4 | Notifications & reminders | ⏳ |
 | 5 | Private vault & knowledge library | ⏳ |
 | 6 | WebLLM & voice assistant | ⏳ |
@@ -127,6 +127,31 @@ API key, LiveKit API secret and any third-party keys are **Edge Function secrets
 - CSV export (formula-injection safe) and PDF statements (jsPDF, loaded on demand).
 - Currency defaults to INR (₹, Indian digit grouping) and is configurable per profile.
 - Offline: new expenses/income go to the IndexedDB outbox and sync later; Realtime refreshes other devices.
+
+### Bills & AI extraction (`/bills`)
+
+Upload a PDF invoice, a JPG/PNG/WebP image, or take a photo with the phone camera. The whole pipeline runs
+on the device:
+
+1. File validation: type, a 10 MB limit, and magic-byte sniffing (the bucket enforces the same limits).
+2. Text extraction: the pdf.js text layer for digital PDFs. Scanned PDFs and photos are rendered/normalised on
+   a canvas and read with **Tesseract.js**.
+3. **WebLLM** (WebGPU, in a Web Worker) returns schema-constrained JSON: merchant, bill number, bill and due
+   dates, total, subtotal, GST/tax, currency, category, bill type, payment status and description.
+4. The JSON is normalised and validated with **Zod**, then merged with a rule-based parser tuned for
+   Indian bills (`lib/bills/heuristic-parser.ts`). Disagreements and low-confidence fields are highlighted.
+5. The editable review form shows the original file and the OCR text. Uncertain extractions require an
+   explicit "I've checked" confirmation, and nothing is saved before the user confirms.
+6. Duplicate detection (`find_bill_duplicates`: same bill number + merchant, or same merchant + date +
+   amount) warns before saving.
+7. On save, the original goes to the private `bills` Storage bucket (`<user_id>/<bill_id>/…`), the bill and
+   extraction metadata are stored, and the expense can be recorded in Finance. A failed step rolls back
+   the upload.
+8. Unpaid bills with a due date keep reminder settings (offsets, time, recurrence), which phase 4 schedules.
+
+Without WebGPU, or when on-device AI is switched off, pattern matching and manual entry still work. The AI
+model (default Qwen2.5-1.5B, about 1.6 GB) downloads only after the user opts in and is cached by the
+browser afterwards.
 
 ### Dashboard (`/overview`)
 

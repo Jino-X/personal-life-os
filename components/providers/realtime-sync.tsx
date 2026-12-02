@@ -11,6 +11,7 @@ const WATCHED: Record<string, string> = {
   transactions: "finance",
   income: "finance",
   savings_goals: "savings",
+  bills: "bills",
 };
 
 /**

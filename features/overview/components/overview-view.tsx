@@ -9,6 +9,7 @@ import {
   MonthlyComparisonWidget,
   RecentTransactionsWidget,
 } from "@/features/overview/components/finance-widgets";
+import { UpcomingBillsWidget } from "@/features/overview/components/bills-widget";
 import { useCurrency } from "@/hooks/use-profile";
 
 /**
@@ -34,7 +35,10 @@ export function OverviewView() {
         <div className="lg:col-span-2">
           <RecentTransactionsWidget currency={currency} />
         </div>
-        <BudgetsWidget currency={currency} />
+        <div className="space-y-4">
+          <UpcomingBillsWidget />
+          <BudgetsWidget currency={currency} />
+        </div>
       </div>
     </div>
   );
