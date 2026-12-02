@@ -1,18 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { AlarmClock, Mic, Minus, Plus, Upload, type LucideIcon } from "lucide-react";
+import { AlarmClock, BookPlus, LockKeyhole, Mic, Minus, Plus, Upload, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useQuickActions, type QuickAction } from "@/stores/quick-actions-store";
 
 type Item = { label: string; icon: LucideIcon } & ({ action: QuickAction } | { href: string });
 
-/** Dashboard quick actions. Later phases append bill upload, reminders, notes and study items. */
+/** Dashboard quick actions (each opens an app-wide dialog or deep link). */
 export const QUICK_ACTIONS: Item[] = [
   { label: "Add expense", icon: Minus, action: { type: "expense" } },
   { label: "Add income", icon: Plus, action: { type: "income" } },
   { label: "Upload bill", icon: Upload, action: { type: "upload-bill" } },
   { label: "Add reminder", icon: AlarmClock, action: { type: "reminder" } },
+  { label: "Secure note", icon: LockKeyhole, action: { type: "secure-note" } },
+  { label: "Study material", icon: BookPlus, action: { type: "study-material" } },
   { label: "Voice assistant", icon: Mic, href: "/assistant?listen=1" },
 ];
 

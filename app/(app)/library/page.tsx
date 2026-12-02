@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
-import { ModulePlaceholder } from "@/components/shared/module-placeholder";
+import { Suspense } from "react";
+import { PageSkeleton } from "@/components/shared/loading";
+import { LibraryView } from "@/features/library/components/library-view";
 
 export const metadata: Metadata = { title: "Knowledge Library" };
 
-export default function Page() {
-  return <ModulePlaceholder title="Knowledge Library" phase={5} />;
+export default function LibraryPage() {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <LibraryView />
+    </Suspense>
+  );
 }

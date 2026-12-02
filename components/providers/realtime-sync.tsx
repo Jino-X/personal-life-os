@@ -14,6 +14,7 @@ const WATCHED: Record<string, string> = {
   bills: "bills",
   bill_reminders: "bills",
   notifications: "notifications",
+  study_materials: "library",
 };
 
 /**

@@ -327,6 +327,103 @@ export type NotificationRow = {
   created_at: string;
 };
 
+// ---------------------------------------------------------------------------
+// Phase 5 — vault + library
+// ---------------------------------------------------------------------------
+
+export type VaultKeysRow = {
+  id: string;
+  user_id: string;
+  kdf: "PBKDF2-SHA-256";
+  kdf_iterations: number;
+  kdf_salt: string;
+  wrapped_dek: string;
+  wrapped_dek_iv: string;
+  recovery_salt: string;
+  recovery_wrapped_dek: string;
+  recovery_wrapped_dek_iv: string;
+  key_version: number;
+} & Timestamps;
+
+export type VaultFolderRow = { id: string; user_id: string; name: string; color: string } & Timestamps;
+
+export const VAULT_ITEM_TYPES = ["note", "image", "pdf", "audio", "video", "document", "personal_info", "link"] as const;
+export type VaultItemType = (typeof VAULT_ITEM_TYPES)[number];
+export const VAULT_CATEGORIES = ["general", "identity", "finance", "health", "work", "family", "travel", "legal", "education", "other"] as const;
+export type VaultCategory = (typeof VAULT_CATEGORIES)[number];
+
+export type VaultItemRow = {
+  id: string;
+  user_id: string;
+  folder_id: string | null;
+  item_type: VaultItemType;
+  category: VaultCategory;
+  is_favorite: boolean;
+  has_file: boolean;
+  ciphertext: string;
+  iv: string;
+  key_version: number;
+  last_opened_at: string | null;
+} & Timestamps;
+
+export type VaultFileRow = {
+  id: string;
+  user_id: string;
+  item_id: string;
+  storage_path: string;
+  iv: string;
+  encrypted_meta: string;
+  meta_iv: string;
+  size_bytes: number;
+  created_at: string;
+};
+
+export type StudyMaterialType = "note" | "url" | "youtube" | "pdf" | "image" | "audio" | "video";
+export type ReadingStatus = "to_read" | "reading" | "completed" | "archived";
+
+export type StudyFolderRow = { id: string; user_id: string; name: string; parent_id: string | null; color: string } & Timestamps;
+export type StudyCollectionRow = { id: string; user_id: string; name: string; description: string | null; color: string } & Timestamps;
+export type StudyTagRow = { id: string; user_id: string; name: string; color: string; created_at: string };
+
+export type StudyMaterialRow = {
+  id: string;
+  user_id: string;
+  folder_id: string | null;
+  collection_id: string | null;
+  material_type: StudyMaterialType;
+  title: string;
+  url: string | null;
+  youtube_id: string | null;
+  content: string | null;
+  notes: string | null;
+  file_path: string | null;
+  file_mime: string | null;
+  file_size: number | null;
+  reading_status: ReadingStatus;
+  progress: number;
+  is_favorite: boolean;
+  ai_summary: string | null;
+  summary_model: string | null;
+  summary_generated_at: string | null;
+  last_opened_at: string | null;
+  embedding: string | null;
+  embedding_model: string | null;
+} & Timestamps;
+
+export type StudyMaterialTagRow = { user_id: string; material_id: string; tag_id: string; created_at: string };
+
+export type StudyAnnotationRow = {
+  id: string;
+  user_id: string;
+  material_id: string;
+  quote: string | null;
+  note: string | null;
+  location: string | null;
+  color: string;
+} & Timestamps;
+
+export type StudySearchHit = { id: string; rank: number; headline: string };
+
 export type Database = {
   public: {
     Tables: {
@@ -342,6 +439,16 @@ export type Database = {
       bills: Table<BillRow, "title">;
       bill_reminders: Table<BillReminderRow, "title" | "remind_at">;
       notifications: Table<NotificationRow, "user_id" | "kind" | "title" | "dedupe_key">;
+      vault_keys: Table<VaultKeysRow, "kdf_iterations" | "kdf_salt" | "wrapped_dek" | "wrapped_dek_iv" | "recovery_salt" | "recovery_wrapped_dek" | "recovery_wrapped_dek_iv">;
+      vault_folders: Table<VaultFolderRow, "name">;
+      vault_items: Table<VaultItemRow, "item_type" | "ciphertext" | "iv">;
+      vault_files: Table<VaultFileRow, "item_id" | "storage_path" | "iv" | "encrypted_meta" | "meta_iv" | "size_bytes">;
+      study_folders: Table<StudyFolderRow, "name">;
+      study_collections: Table<StudyCollectionRow, "name">;
+      study_tags: Table<StudyTagRow, "name">;
+      study_materials: Table<StudyMaterialRow, "material_type" | "title">;
+      study_material_tags: Table<StudyMaterialTagRow, "material_id" | "tag_id">;
+      study_annotations: Table<StudyAnnotationRow, "material_id">;
     };
     Views: {
       ledger: { Row: LedgerRow; Relationships: [] };
@@ -377,6 +484,7 @@ export type Database = {
         Returns: string | null;
       };
       snooze_reminder: { Args: { p_id: string; p_minutes?: number }; Returns: undefined };
+      search_study_materials: { Args: { p_query: string; p_limit?: number }; Returns: StudySearchHit[] };
     };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };

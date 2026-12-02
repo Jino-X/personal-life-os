@@ -11,6 +11,7 @@ import {
 } from "@/features/overview/components/finance-widgets";
 import { UpcomingBillsWidget } from "@/features/overview/components/bills-widget";
 import { TodayWidget } from "@/features/overview/components/today-widget";
+import { RecentMaterialsWidget, RecentVaultWidget } from "@/features/overview/components/personal-widgets";
 import { useCurrency } from "@/hooks/use-profile";
 
 /**
@@ -42,6 +43,11 @@ export function OverviewView() {
           <RecentTransactionsWidget currency={currency} />
         </div>
         <BudgetsWidget currency={currency} />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <RecentVaultWidget />
+        <RecentMaterialsWidget />
       </div>
     </div>
   );

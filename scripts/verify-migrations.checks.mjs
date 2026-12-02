@@ -208,4 +208,63 @@ export default async function checks({ db, asUser, alice, bob }) {
     await db.exec("rollback");
   }
   console.log("✓ reminders: scheduling, rescheduling, mark paid + recurrence, claim/dedupe/finalize, privileges");
+
+  // ------------------------------------------------------- vault + library
+  await asUser(db, alice, async () => {
+    await db.query(
+      `insert into public.vault_keys (user_id, kdf_iterations, kdf_salt, wrapped_dek, wrapped_dek_iv, recovery_salt, recovery_wrapped_dek, recovery_wrapped_dek_iv)
+       values ($1, 600000, 'c2FsdHNhbHRzYWx0c2FsdA==', repeat('A', 64), 'aXZpdml2aXZpdml2', 'c2FsdHNhbHRzYWx0c2FsdA==', repeat('B', 64), 'aXZpdml2aXZpdml2')`,
+      [alice],
+    );
+    await expectFailure(
+      db,
+      `insert into public.vault_keys (user_id, kdf_iterations, kdf_salt, wrapped_dek, wrapped_dek_iv, recovery_salt, recovery_wrapped_dek, recovery_wrapped_dek_iv)
+       values ($1, 1000, 'c2FsdHNhbHRzYWx0c2FsdA==', repeat('A', 64), 'aXZpdml2aXZpdml2', 'c2FsdHNhbHRzYWx0c2FsdA==', repeat('B', 64), 'aXZpdml2aXZpdml2')`,
+      [alice],
+      "weak KDF iteration count accepted",
+    );
+    const item = await db.query(
+      "insert into public.vault_items (user_id, item_type, ciphertext, iv) values ($1, 'note', repeat('x', 40), 'aXZpdml2aXZpdml2') returning id",
+      [alice],
+    );
+    await db.query(
+      "insert into public.vault_files (user_id, item_id, storage_path, iv, encrypted_meta, meta_iv, size_bytes) values ($1, $2, $3, 'aXZpdml2aXZpdml2', 'meta', 'aXZpdml2aXZpdml2', 10)",
+      [alice, item.rows[0].id, `${alice}/f1.bin`],
+    );
+    await expectFailure(
+      db,
+      "insert into storage.objects (bucket_id, name) values ('vault', $1)",
+      [`${bob}/x.bin`],
+      "vault storage accepted a write into another user's folder",
+    );
+
+    const m = await db.query(
+      `insert into public.study_materials (user_id, material_type, title, notes, url)
+       values ($1, 'url', 'Understanding Postgres indexes', 'B-tree and GIN indexes explained with examples', 'https://example.com/pg') returning id`,
+      [alice],
+    );
+    await db.query(
+      "insert into public.study_materials (user_id, material_type, title, content) values ($1, 'note', 'திருக்குறள் குறிப்புகள்', 'அறம் பொருள் இன்பம்')",
+      [alice],
+    );
+    const hits = await db.query("select * from public.search_study_materials('index')");
+    assert(hits.rows.some((r) => r.id === m.rows[0].id), "full-text search (english stemming) failed");
+    const tamil = await db.query("select * from public.search_study_materials('அறம்')");
+    assert(tamil.rows.length === 1, "full-text search for Tamil text failed");
+    await expectFailure(
+      db,
+      "insert into public.study_materials (user_id, material_type, title, url) values ($1, 'url', 'bad', 'javascript:alert(1)')",
+      [alice],
+      "non-http URL accepted",
+    );
+    const vec = await db.query(
+      "select * from public.match_study_materials(array_fill(0.1, array[384])::extensions.vector)",
+    );
+    assert(Array.isArray(vec.rows), "match_study_materials not callable");
+  });
+  await asUser(db, bob, async () => {
+    const keys = await db.query("select count(*)::int as n from public.vault_keys");
+    assert(keys.rows[0].n === 0, "bob can read alice's vault keys");
+  });
+  console.log("✓ vault + library: key metadata, encrypted items/files, storage isolation, FTS (en + ta), pgvector");
 }

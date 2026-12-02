@@ -17,7 +17,7 @@ in Supabase Edge Functions.
 | 2 | Finance & transaction management | ✅ |
 | 3 | Bill OCR & AI extraction | ✅ |
 | 4 | Notifications & reminders | ✅ |
-| 5 | Private vault & knowledge library | ⏳ |
+| 5 | Private vault & knowledge library | ✅ |
 | 6 | WebLLM & voice assistant | ⏳ |
 | 7 | Trending news, AI news & Bible (English + Tamil) | ⏳ |
 | 8 | Production hardening & deployment | ⏳ |
@@ -196,6 +196,51 @@ browser afterwards.
 
 The OneSignal REST API key, the service-role key and the cron secret exist only as Edge Function secrets
 (`supabase/functions/.env.example`). Only the public OneSignal App ID is used in the browser.
+
+### Private Vault (`/vault`): client-side encryption
+
+The vault uses the **Web Crypto API** in the browser (`lib/crypto/vault-crypto.ts`):
+
+| Piece | Algorithm |
+| ----- | --------- |
+| Data key (DEK) | Random AES-256-GCM key, generated on the device |
+| Passphrase → key-encryption key | PBKDF2-SHA-256, 600,000 iterations, 16-byte random salt |
+| Recovery key → key-encryption key | 160-bit random key (shown once as `XXXX-…`), HKDF-SHA-256 |
+| Wrapping | AES-GCM `wrapKey` of the DEK under each key-encryption key |
+| Items and files | AES-256-GCM with a fresh 96-bit IV per message and AAD binding each ciphertext to its owner and row id |
+
+- `vault_keys` (separate from content) stores only KDF parameters, salts, IVs and the **wrapped** DEK. The
+  passphrase, recovery key and unwrapped DEK never leave the browser. The session key is
+  non-extractable and lives only in memory (`stores/vault-store.ts`), so it is gone after a reload,
+  sign-out or auto-lock (configurable: 1–60 minutes idle, or on reload only).
+- Titles, notes, tags, URLs, personal-info fields, file names and file contents are encrypted. Item
+  type, category, folder names, favorites and timestamps are not, because they drive organisation.
+- Files are encrypted before upload to the private `vault` bucket, which only accepts
+  `application/octet-stream`. They are downloaded through 60-second signed URLs and decrypted locally
+  for preview (image, PDF, audio, video) or download.
+- Supported: secure notes, personal info (with hidden fields and copy), website links, images, PDFs,
+  audio, video and other documents. Also folders, categories, tags, local search, favorites, recently
+  added, edit and delete.
+- **Recovery**: the recovery key can set a new passphrase without re-encrypting data. The passphrase can be
+  changed and the recovery key rotated in Vault security. **If both the passphrase and the recovery key
+  are lost, the data cannot be recovered by anyone.**
+- Supabase's own database and storage encryption at rest is a separate server-side layer and is **not**
+  end-to-end encryption. The vault's protection comes from the client-side encryption above. Vault
+  queries are never written to IndexedDB or the service worker cache.
+
+### Knowledge Library (`/library`)
+
+- Text notes, URLs, YouTube links (privacy-enhanced embeds), PDFs, images, audio and video (private
+  `library` bucket, signed URLs).
+- Collections, folders, tags, favorites, reading status and progress, personal notes, annotations
+  (quote, note, page or timestamp), and AI summaries generated on the device (WebLLM, with an extractive
+  fallback when WebGPU is unavailable).
+- **PostgreSQL full-text search**: a weighted, generated `tsvector` (English stemming plus a `simple`
+  config that works for Tamil text), a GIN index, and `search_study_materials()` returning ranked results with
+  highlighted snippets.
+- **pgvector ready**: the `embedding vector(384)` column and `match_study_materials()` cosine-similarity
+  function are in place (see `supabase/migrations/*_pgvector_ready.sql`). Filling embeddings and adding
+  an HNSW index enables semantic search without schema changes.
 
 ### Dashboard (`/overview`)
 
