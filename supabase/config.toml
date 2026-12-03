@@ -46,24 +46,24 @@ email_sent = 4
 sign_in_sign_ups = 30
 token_verifications = 30
 
-# Edge Functions. Cron-invoked functions authenticate with the x-cron-secret
-# header instead of a user JWT, so gateway JWT verification is disabled for
-# them and the function code verifies the secret itself.
+# Edge Functions. Every function authenticates inside its own code: a user
+# access token validated with Supabase Auth (requireUser) or the cron secret
+# (isCronRequest). Gateway JWT verification is off so new asymmetric JWT
+# signing keys and the x-cron-secret header both work.
 [functions.dispatch-reminders]
 verify_jwt = false
 
 [functions.push-test]
-verify_jwt = true
+verify_jwt = false
 
 [functions.livekit-token]
-verify_jwt = true
+verify_jwt = false
 
 [functions.fetch-news]
-# Called by pg_cron (x-cron-secret) and by signed-in users (checked in code).
 verify_jwt = false
 
 [functions.bible]
-verify_jwt = true
+verify_jwt = false
 
 [functions.delete-account]
-verify_jwt = true
+verify_jwt = false

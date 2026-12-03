@@ -2,9 +2,29 @@ import { createClient, type SupabaseClient, type User } from "./deps.ts";
 import { HttpError } from "./http.ts";
 import { requireEnv } from "./env.ts";
 
+/**
+ * Server key injected by Supabase: the legacy service_role JWT, or the new
+ * `sb_secret_…` key from SUPABASE_SECRET_KEYS (JSON) on newer projects.
+ */
+function serverKey(): string {
+  const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (legacy) return legacy;
+  const secrets = Deno.env.get("SUPABASE_SECRET_KEYS");
+  if (secrets) {
+    try {
+      const parsed = JSON.parse(secrets) as Record<string, string>;
+      const key = parsed.default ?? Object.values(parsed)[0];
+      if (key) return key;
+    } catch {
+      /* not JSON */
+    }
+  }
+  return requireEnv("SUPABASE_SERVICE_ROLE_KEY");
+}
+
 /** Service-role client. Bypasses RLS — only use for trusted server-side work. */
 export function adminClient(): SupabaseClient {
-  return createClient(requireEnv("SUPABASE_URL"), requireEnv("SUPABASE_SERVICE_ROLE_KEY"), {
+  return createClient(requireEnv("SUPABASE_URL"), serverKey(), {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }
