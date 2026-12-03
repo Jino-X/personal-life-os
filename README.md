@@ -155,7 +155,7 @@ it, the assistant uses the browser's speech recognition.
 3. Deploy, then update the Supabase Site URL/redirects and `APP_URL` secret if the domain changed.
 4. `GET /api/health` returns `{ ok: true }` for uptime monitoring.
 
-**Also set `ALLOWED_ORIGINS` (comma-separated, e.g. `https://<your-domain>,http://localhost:3000`) so the browser may call the Edge Functions from those sites.
+Also set `ALLOWED_ORIGINS` (comma-separated, e.g. `https://<your-domain>,http://localhost:3000`) so the browser may call the Edge Functions from those sites.
 
 **Never** add the service-role key, OneSignal REST key, LiveKit secret, cron secret or API.Bible key to
 Vercel. They belong only in Supabase Edge Function secrets.
