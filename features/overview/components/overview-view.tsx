@@ -10,6 +10,7 @@ import {
   RecentTransactionsWidget,
 } from "@/features/overview/components/finance-widgets";
 import { UpcomingBillsWidget } from "@/features/overview/components/bills-widget";
+import { DebtsWidget } from "@/features/overview/components/debts-widget";
 import { TodayWidget } from "@/features/overview/components/today-widget";
 import { RecentMaterialsWidget, RecentVaultWidget } from "@/features/overview/components/personal-widgets";
 import { DailyWidgets } from "@/features/overview/components/daily-widgets";
@@ -30,9 +31,12 @@ export function OverviewView() {
 
       <FinanceStats currency={currency} />
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
         <TodayWidget />
         <UpcomingBillsWidget />
+        <div className="lg:col-span-2 xl:col-span-1">
+          <DebtsWidget currency={currency} />
+        </div>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">

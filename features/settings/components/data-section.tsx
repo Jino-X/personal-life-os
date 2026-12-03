@@ -27,6 +27,8 @@ const EXPORT_TABLES: TableName[] = [
   "budgets",
   "savings_goals",
   "savings_contributions",
+  "debts",
+  "debt_entries",
   "bills",
   "bill_reminders",
   "notifications",

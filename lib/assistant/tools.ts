@@ -11,7 +11,7 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const money = z.number().positive().max(99_999_999_999);
 const optionalText = (max: number) => z.string().trim().min(1).max(max).nullable().optional();
 
-export const SECTIONS = ["overview", "finance", "bills", "savings", "vault", "library", "news", "ai-news", "bible", "assistant", "settings"] as const;
+export const SECTIONS = ["overview", "finance", "bills", "savings", "debts", "vault", "library", "news", "ai-news", "bible", "assistant", "settings"] as const;
 export const NEWS_CATEGORIES = ["india", "world", "technology", "business", "science"] as const;
 export const PERIODS = ["today", "this_week", "this_month", "last_month", "this_year"] as const;
 
@@ -38,6 +38,7 @@ export const TOOL_SCHEMAS = {
   query_spending: z.object({ period: z.enum(PERIODS), category: optionalText(60) }),
   query_savings: z.object({ months: z.number().int().min(1).max(24) }),
   query_bills: z.object({}),
+  query_debts: z.object({}),
   save_study_link: z.object({
     url: z.string().url().regex(/^https?:\/\//i).max(2048).nullable(),
     title: optionalText(300),
@@ -62,6 +63,7 @@ export const TOOL_KIND: Record<ToolName, "mutation" | "query" | "navigation" | "
   query_spending: "query",
   query_savings: "query",
   query_bills: "query",
+  query_debts: "query",
   show_ai_news: "navigation",
   show_news: "navigation",
   navigate: "navigation",

@@ -1,6 +1,6 @@
 # Personal Life OS
 
-A private, AI-powered personal management PWA: finance, bills, savings, an end-to-end encrypted vault, a
+A private, AI-powered personal management PWA: finance, bills, savings, borrowed & lent money, an end-to-end encrypted vault, a
 knowledge library, daily news (English & Tamil), AI news, a bilingual Bible & prayer journal, and an on-device
 voice assistant.
 
@@ -21,6 +21,7 @@ in Supabase Edge Functions.
 | 6 | WebLLM & voice assistant | ✅ |
 | 7 | Trending news, AI news & Bible (English + Tamil) | ✅ |
 | 8 | Production hardening & deployment | ✅ |
+| 9 | Borrowed & lent money (debts, repayments, due-date reminders) | ✅ |
 
 ## Architecture
 
@@ -73,7 +74,7 @@ npm run dev                     # http://localhost:3000
 | `npm run dev` / `build` / `start` | Next.js development server / production build / production server |
 | `npm run check` | lint + typecheck + unit tests + migration verification + production build |
 | `npm test` | Vitest unit tests |
-| `npm run db:verify` | Runs every migration on PGlite (Postgres 17 in WASM) with Supabase stubs, then checks RLS isolation, ownership FKs, reporting functions, reminder scheduling and dedupe, storage policies, FTS (English + Tamil) and streaks |
+| `npm run db:verify` | Runs every migration on PGlite (Postgres 17 in WASM) with Supabase stubs, then checks RLS isolation, ownership FKs, reporting functions, reminder scheduling and dedupe, debt balances and reminders, storage policies, FTS (English + Tamil) and streaks |
 | `npm run db:push` | Pushes migrations to the linked Supabase project (`supabase link` first) |
 | `npm run db:types` | Regenerates database types from the linked project |
 | `npm run functions:check` | `deno check` for all Edge Functions |
@@ -186,7 +187,8 @@ Vercel. They belong only in Supabase Edge Function secrets.
 
 ## Testing & QA
 
-- `npm test`: 30 Vitest tests covering the bill parser, the assistant parser, dates and tool validation,
+- `npm test`: 45 Vitest tests covering the bill parser, the assistant parser, dates and tool validation,
+  debt balances, due dates, interest estimates and forms,
   vault cryptography (round-trip, wrong passphrase, AAD binding, recovery, rotation, non-extractable keys),
   reading-plan coverage, INR formatting, CSV escaping, redirects, money parsing, file sniffing, YouTube ids
   and summaries.
@@ -257,6 +259,34 @@ API key, LiveKit API secret and any third-party keys are **Edge Function secrets
 - CSV export (formula-injection safe) and PDF statements (jsPDF, loaded on demand).
 - Currency defaults to INR (₹, Indian digit grouping) and is configurable per profile.
 - Offline: new expenses/income go to the IndexedDB outbox and sync later; Realtime refreshes other devices.
+
+### Borrowed & Lent (`/debts`)
+
+Tracks money you have borrowed (from friends, family, a bank, a gold loan or a credit card) and money you have
+lent, alongside the expense tracking in Finance.
+
+- **Records**: who it's with, type, the amount, the date, an optional due date, interest rate (per month or
+  per year) and installment/EMI amount, and notes. Borrowed and Lent have separate tabs; settled records
+  are hidden unless "Show settled" is on.
+- **Repayments and further amounts** (`debt_entries`): a repayment can be split into principal and interest
+  (only the principal reduces the balance); "Borrowed more" / "Lent more" raises it. Each record keeps its
+  full history, and quick-fill buttons offer the installment or the full outstanding amount.
+- **Balances in the database**: a trigger recomputes `outstanding = amount + additions − (repayments −
+  interest)` from the entries on every write, so the totals can't drift and client-sent totals are ignored.
+  A record settles itself when the balance reaches zero and reopens if it goes up again (more borrowed or a
+  repayment deleted). It can also be settled manually, for example when the rest was forgiven.
+- **Link to Finance**: repaying borrowed money can also add the expense (category "EMI & Loans") in the same
+  transaction (`add_debt_entry` RPC, `SECURITY INVOKER`). Deleting that repayment deletes its expense;
+  deleting the whole record keeps expenses already recorded.
+- **Due-date reminders**: on the due date and/or N days before, at your default reminder time and time zone.
+  They use the existing reminder pipeline (`bill_reminders.debt_id`), so they appear under Bills →
+  Reminders, can be snoozed, and push notifications open the record ("Repay Ravi — due tomorrow · ₹5,000
+  outstanding"). Settling a record cancels its reminders.
+- **Summary**: you owe, owed to you, due to repay in the next 30 days, overdue, and an estimate of monthly
+  interest. The dashboard widget and the assistant ("How much do I owe?") use the same figures.
+
+After pulling this change into a deployed project, apply the migration (`npm run db:push`) and redeploy
+`dispatch-reminders` (`npm run functions:deploy`) so reminder pushes include the balance and open the record.
 
 ### Bills & AI extraction (`/bills`)
 
@@ -356,7 +386,7 @@ The vault uses the **Web Crypto API** in the browser (`lib/crypto/vault-crypto.t
 
 Commands such as *"I spent 450 rupees on groceries today"*, *"Add 5000 rupees as income"*, *"Remind me to pay
 my electricity bill on December 10"*, *"How much did I spend this month?"*, *"Show my savings for the last
-three months"*, *"Save this link in my study materials"*, *"Create a private note"* and *"Show today's AI news"*.
+three months"*, *"How much do I owe?"*, *"Save this link in my study materials"*, *"Create a private note"* and *"Show today's AI news"*.
 
 - **Input**: the Web Speech API (English India/US or Tamil) with interim text, Stop (submit) and Cancel
   (discard), plus microphone permission status. Typing always works as a fallback.
@@ -369,7 +399,8 @@ three months"*, *"Save this link in my study materials"*, *"Create a private not
   reminders, save link, private note) appear as a confirmation card with the parsed fields and
   Confirm / Edit / Cancel. Arguments are re-validated immediately before writing. AI output never writes
   to the database on its own.
-- **Queries** answer from Supabase (spending by period/category, savings trend chart, bills due).
+- **Queries** answer from Supabase (spending by period/category, savings trend chart, bills due, what you owe
+  and are owed).
   Navigation commands open the matching page.
 - **Realtime transport (optional)**: when `NEXT_PUBLIC_LIVEKIT_URL` and the `livekit-token` function
   secrets are set, the microphone can stream over **LiveKit** to a private per-user room. Transcriptions
@@ -427,8 +458,8 @@ chosen language.
 ### Dashboard (`/overview`)
 
 Monthly income, expenses, remaining balance, total savings and savings rate. A 6-month income/expense
-comparison, category breakdown, recent transactions, budgets, upcoming bills, and today's tasks and
-reminders. Recently added vault items and study materials. Today's trending headlines, the latest AI news,
+comparison, category breakdown, recent transactions, budgets, upcoming bills, borrowed & lent money (what
+you owe, what you're owed, what's due next), and today's tasks and reminders. Recently added vault items and study materials. Today's trending headlines, the latest AI news,
 the verse of the day and today's Bible reading plan. Quick actions: add expense or income, upload a bill,
 add a reminder, create a secure note, add study material, and start the voice assistant. All figures
 are queried from Supabase; nothing is hard-coded.

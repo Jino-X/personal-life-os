@@ -31,6 +31,7 @@ const SECTIONS: Record<string, string> = {
   dashboard: "overview", overview: "overview", home: "overview",
   finance: "finance", transactions: "finance", expenses: "finance", budget: "finance", budgets: "finance",
   bills: "bills", reminders: "bills", savings: "savings", goals: "savings",
+  debts: "debts", loans: "debts", borrowed: "debts", lent: "debts",
   vault: "vault", library: "library", "study materials": "library",
   news: "news", headlines: "news", "ai news": "ai-news",
   bible: "bible", journal: "bible", prayer: "bible", settings: "settings",
@@ -92,6 +93,13 @@ export function parseCommand(input: string, now = new Date()): ParsedIntent | nu
   }
   if (/(what|which|any)\s+bills?\s+(are\s+)?(due|pending|upcoming)|upcoming bills|bills due/.test(t)) {
     return { tool: "query_bills", args: {}, confidence: 0.9 };
+  }
+  // No amount: "I paid 5000 for my loan" is an expense, not a question.
+  if (
+    !amountFrom(text) &&
+    /\b(how much|what) do i owe\b|\bwho (do i owe|owes me)\b|\bowed to me\b|\b(how much|what) (have|did) i (borrow(ed)?|lend|lent)\b|\b(my|show|total)\s+(debts?|loans?|borrowings?|borrowed (money|amount))\b|கடன்/.test(t)
+  ) {
+    return { tool: "query_debts", args: {}, confidence: 0.9 };
   }
 
   // --- money in / out --------------------------------------------------------

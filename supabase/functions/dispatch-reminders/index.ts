@@ -29,6 +29,12 @@ type DueReminder = {
   bill_currency: string | null;
   bill_due_date: string | null;
   push_enabled: boolean;
+  /** Set for borrowed/lent money reminders. */
+  debt_id?: string | null;
+  debt_direction?: "borrowed" | "lent" | null;
+  debt_outstanding?: number | null;
+  debt_currency?: string | null;
+  debt_due_date?: string | null;
 };
 
 type BibleDue = { user_id: string; local_date: string; push_enabled: boolean; content_language: "en" | "ta" };
@@ -46,9 +52,9 @@ function money(amount: number | null, currency: string | null): string {
   }
 }
 
-function dueText(r: DueReminder): string {
-  if (!r.bill_due_date) return "";
-  const due = new Date(`${r.bill_due_date}T00:00:00Z`);
+function dueText(dueDate: string | null | undefined): string {
+  if (!dueDate) return "";
+  const due = new Date(`${dueDate}T00:00:00Z`);
   const today = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
   const days = Math.round((due.getTime() - today.getTime()) / 86400000);
   if (days < 0) return `overdue by ${-days} day${days === -1 ? "" : "s"}`;
@@ -59,7 +65,7 @@ function dueText(r: DueReminder): string {
 
 function compose(r: DueReminder): { title: string; body: string; url: string; kind: "bill_reminder" | "reminder" } {
   if (r.bill_id) {
-    const when = dueText(r);
+    const when = dueText(r.bill_due_date);
     const amount = money(r.bill_amount, r.bill_currency);
     const dateLabel = r.bill_due_date
       ? new Date(`${r.bill_due_date}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" })
@@ -69,6 +75,18 @@ function compose(r: DueReminder): { title: string; body: string; url: string; ki
       title: `${r.title}${when ? ` — ${when}` : ""}`,
       body: [amount, dateLabel && `due ${dateLabel}`, r.notes].filter(Boolean).join(" · ") || "Tap to view or mark it paid.",
       url: `/bills?bill=${r.bill_id}`,
+    };
+  }
+  if (r.debt_id) {
+    const when = dueText(r.debt_due_date);
+    const amount = money(r.debt_outstanding ?? null, r.debt_currency ?? null);
+    return {
+      kind: "reminder",
+      title: `${r.title}${when ? ` — ${when}` : ""}`,
+      body:
+        [amount && `${amount} ${r.debt_direction === "lent" ? "still owed to you" : "outstanding"}`, r.notes].filter(Boolean).join(" · ") ||
+        "Tap to record a payment.",
+      url: `/debts?debt=${r.debt_id}`,
     };
   }
   return { kind: "reminder", title: r.title, body: r.notes || "Reminder from Life OS", url: "/bills?tab=reminders" };

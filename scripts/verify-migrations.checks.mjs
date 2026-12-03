@@ -312,4 +312,152 @@ export default async function checks({ db, asUser, alice, bob }) {
     assert(saved.rows[0].n === 0, "bob sees alice's bookmarks");
   });
   console.log("✓ news + bible: shared read-only cache, bookmarks, streaks, constraints");
+
+  await debtChecks({ db, asUser, alice, bob });
+}
+
+async function debtChecks({ db, asUser, alice, bob }) {
+  const bobDebt = (
+    await db.query("insert into public.debts (user_id, counterparty, principal) values ($1, 'Bob lender', 100) returning id", [bob])
+  ).rows[0].id;
+
+  const debtRow = async (id) =>
+    (await db.query("select status, settled_on, outstanding::float8 as outstanding, repaid_amount::float8 as repaid, interest_paid::float8 as interest, additional_amount::float8 as added from public.debts where id = $1", [id])).rows[0];
+  const pendingReminders = async (id) =>
+    (await db.query("select count(*)::int as n from public.bill_reminders where debt_id = $1 and status = 'pending'", [id])).rows[0].n;
+
+  await asUser(db, alice, async () => {
+    const seen = await db.query("select count(*)::int as n from public.debts where id = $1", [bobDebt]);
+    assert(seen.rows[0].n === 0, "alice can see bob's debt");
+    await expectFailure(
+      db,
+      "insert into public.debt_entries (user_id, debt_id, entry_type, amount) values ($1, $2, 'repayment', 10)",
+      [alice, bobDebt],
+      "debt entry could reference another user's debt",
+    );
+    await expectFailure(
+      db,
+      "select public.add_debt_entry($1, 'repayment', 10)",
+      [bobDebt],
+      "add_debt_entry accepted another user's debt",
+    );
+    await expectFailure(
+      db,
+      "insert into public.debts (user_id, counterparty, principal, started_on, due_date) values ($1, 'x', 10, current_date, current_date - 1)",
+      [alice],
+      "due date before the start date was accepted",
+    );
+
+    const id = (
+      await db.query(
+        `insert into public.debts (user_id, counterparty, principal, interest_rate, interest_period, due_date, reminder_offsets)
+         values ($1, 'Ravi', 10000, 2, 'month', current_date + 10, '{0,3}') returning id`,
+        [alice],
+      )
+    ).rows[0].id;
+    let d = await debtRow(id);
+    assert(d.outstanding === 10000 && d.status === "active", `new debt balance wrong ${JSON.stringify(d)}`);
+    assert((await pendingReminders(id)) === 2, "debt due-date reminders were not scheduled");
+
+    await db.query("update public.debts set outstanding = 1, repaid_amount = 999 where id = $1", [id]);
+    d = await debtRow(id);
+    assert(d.outstanding === 10000 && d.repaid === 0, "client-supplied debt totals were trusted");
+
+    // Repayment with an interest portion, recorded as an expense too.
+    const entry = (
+      await db.query("select public.add_debt_entry($1, 'repayment', 3000, current_date, 200, 'November', true, null) as id", [id])
+    ).rows[0].id;
+    d = await debtRow(id);
+    assert(d.outstanding === 7200 && d.repaid === 3000 && d.interest === 200, `repayment math wrong ${JSON.stringify(d)}`);
+    const tx = await db.query(
+      `select t.id, t.amount::float8 as amount, c.name from public.debt_entries e
+       join public.transactions t on t.id = e.transaction_id
+       left join public.expense_categories c on c.id = t.category_id where e.id = $1`,
+      [entry],
+    );
+    assert(tx.rows.length === 1 && tx.rows[0].amount === 3000 && tx.rows[0].name === "EMI & Loans", "repayment expense not recorded");
+
+    await db.query("select public.add_debt_entry($1, 'addition', 1000)", [id]);
+    d = await debtRow(id);
+    assert(d.outstanding === 8200 && d.added === 1000, "borrowing more did not raise the balance");
+
+    await expectFailure(
+      db,
+      "select public.add_debt_entry($1, 'repayment', 100, current_date, 200)",
+      [id],
+      "interest larger than the payment was accepted",
+    );
+    await expectFailure(
+      db,
+      "select public.add_debt_entry($1, 'addition', 100, current_date, 10)",
+      [id],
+      "interest on an addition was accepted",
+    );
+
+    await db.query("delete from public.debt_entries where id = $1", [entry]);
+    d = await debtRow(id);
+    assert(d.outstanding === 11000, "deleting a repayment did not restore the balance");
+    const gone = await db.query("select count(*)::int as n from public.transactions where id = $1", [tx.rows[0].id]);
+    assert(gone.rows[0].n === 0, "deleting a repayment kept its expense");
+
+    // Paying everything settles the debt and cancels its reminders.
+    const full = (await db.query("select public.add_debt_entry($1, 'repayment', 11000) as id", [id])).rows[0].id;
+    d = await debtRow(id);
+    assert(d.status === "settled" && d.outstanding === 0 && d.settled_on, `full repayment did not settle ${JSON.stringify(d)}`);
+    assert((await pendingReminders(id)) === 0, "settled debt still has pending reminders");
+
+    // Removing that repayment reopens it and brings the reminders back.
+    await db.query("delete from public.debt_entries where id = $1", [full]);
+    d = await debtRow(id);
+    assert(d.status === "active" && d.settled_on === null, "debt did not reopen when its balance went up");
+    assert((await pendingReminders(id)) === 2, "reopened debt has no reminders");
+
+    // A manual settle with money still outstanding (e.g. forgiven) sticks.
+    await db.query("update public.debts set status = 'settled' where id = $1", [id]);
+    d = await debtRow(id);
+    assert(d.status === "settled" && d.outstanding === 11000, "manual settle was undone");
+    await db.query("update public.debts set status = 'active' where id = $1", [id]);
+
+    // Time zone changes reschedule debt reminders too.
+    await db.query("update public.profiles set timezone = 'UTC' where id = $1", [alice]);
+    assert((await pendingReminders(id)) === 2, "time zone change lost debt reminders");
+
+    // Lent money never creates an expense.
+    const lent = (
+      await db.query("insert into public.debts (user_id, direction, counterparty, principal) values ($1, 'lent', 'Kumar', 2000) returning id", [alice])
+    ).rows[0].id;
+    const received = (await db.query("select public.add_debt_entry($1, 'repayment', 500, current_date, 0, null, true) as id", [lent])).rows[0].id;
+    const lentTx = await db.query("select transaction_id from public.debt_entries where id = $1", [received]);
+    assert(lentTx.rows[0].transaction_id === null, "money received back was recorded as an expense");
+    assert((await debtRow(lent)).outstanding === 1500, "lent balance wrong");
+
+    // Deleting a whole debt keeps the expenses already recorded in Finance.
+    const kept = (await db.query("select public.add_debt_entry($1, 'repayment', 500, current_date, 0, null, true) as id", [id])).rows[0].id;
+    const keptTx = (await db.query("select transaction_id from public.debt_entries where id = $1", [kept])).rows[0].transaction_id;
+    await db.query("delete from public.debts where id = $1", [id]);
+    const stillThere = await db.query("select count(*)::int as n from public.transactions where id = $1", [keptTx]);
+    assert(stillThere.rows[0].n === 1, "deleting a debt removed its expense history");
+    const orphaned = await db.query("select count(*)::int as n from public.bill_reminders where debt_id = $1", [id]);
+    assert(orphaned.rows[0].n === 0, "deleting a debt left its reminders behind");
+  });
+
+  // Dispatch path: a due debt reminder is claimed with the live balance.
+  await db.exec("begin");
+  try {
+    const id = (
+      await db.query(
+        "insert into public.debts (user_id, counterparty, principal, due_date, reminder_offsets) values ($1, 'Anand', 5000, current_date + 2, '{1}') returning id",
+        [alice],
+      )
+    ).rows[0].id;
+    await db.query("update public.bill_reminders set remind_at = now() - interval '1 minute' where debt_id = $1", [id]);
+    await db.exec("set local role service_role");
+    const claimed = await db.query("select * from public.claim_due_reminders(50)");
+    const mine = claimed.rows.find((r) => r.debt_id === id);
+    assert(mine, "due debt reminder was not claimed");
+    assert(mine.title === "Repay Anand" && Number(mine.debt_outstanding) === 5000 && mine.debt_direction === "borrowed", "claim did not return debt details");
+  } finally {
+    await db.exec("rollback");
+  }
+  console.log("✓ debts: ownership, balances, auto-settle/reopen, reminders, expense link, dispatch");
 }

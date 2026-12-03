@@ -30,6 +30,7 @@ const APP_ROUTES = [
   "/finance",
   "/bills",
   "/savings",
+  "/debts",
   "/vault",
   "/library",
   "/news",

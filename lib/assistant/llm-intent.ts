@@ -45,6 +45,7 @@ Tools:
 - query_spending: period (today|this_week|this_month|last_month|this_year), category
 - query_savings: months
 - query_bills: (no fields) — which bills are due
+- query_debts: (no fields) — how much I owe, who owes me, money borrowed or lent
 - save_study_link: url, title
 - create_private_note: title
 - show_ai_news / show_news: news_category
@@ -72,6 +73,7 @@ export function toToolCall(raw: unknown): ToolCall | null {
     query_spending: { period: r.period ?? "this_month", category: pick(r.category) },
     query_savings: { months: r.months ?? 3 },
     query_bills: {},
+    query_debts: {},
     save_study_link: { url: pick(r.url), title: pick(r.title) },
     create_private_note: { title: pick(r.title) },
     show_ai_news: {},

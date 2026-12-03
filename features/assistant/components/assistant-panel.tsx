@@ -45,6 +45,7 @@ const SUGGESTIONS = [
   "Remind me to pay my electricity bill on December 10",
   "How much did I spend this month?",
   "Show my savings for the last three months",
+  "How much do I owe?",
   "Save this link in my study materials",
   "Create a private note",
   "Show today's AI news",

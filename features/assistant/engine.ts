@@ -9,6 +9,8 @@ import { createExpense, createIncome, getCategoryBreakdown, getTotals, listCateg
 import { createBill, listUpcomingBills } from "@/services/bills";
 import { createReminder } from "@/services/reminders";
 import { getSavingsTrend } from "@/services/savings";
+import { listDebts } from "@/services/debts";
+import { summarizeDebts } from "@/features/debts/lib/summary";
 import { createMaterial, youtubeId } from "@/services/library";
 import { BILL_TYPE_LABELS } from "@/schemas/bill";
 import type { CategoryBreakdownRow, ExpenseCategoryRow, SavingsTrendRow } from "@/types/database";
@@ -99,6 +101,7 @@ const NAV_LABELS: Record<string, string> = {
   finance: "Finance",
   bills: "Bills & Reminders",
   savings: "Savings Goals",
+  debts: "Borrowed & Lent",
   vault: "Private Vault",
   library: "Knowledge Library",
   news: "Daily News",
@@ -238,6 +241,30 @@ export async function plan(call: ToolCall, currency: string): Promise<AssistantC
           ? `Upcoming: ${bills.map((b) => `${b.title} (${b.due_date ? formatDate(b.due_date, { day: "numeric", month: "short" }) : "no date"}${b.amount ? `, ${formatCurrency(b.amount, b.currency)}` : ""})`).join("; ")}.`
           : "You have no unpaid bills with a due date. 🎉",
         links: [{ label: "Bills & Reminders", href: "/bills" }],
+      };
+    }
+    case "query_debts": {
+      const debts = await listDebts(supabase, false);
+      const { borrowed, lent } = summarizeDebts(debts);
+      const fmt = (n: number) => formatCurrency(n, currency);
+      const top = debts
+        .filter((d) => d.direction === "borrowed")
+        .sort((a, b) => b.outstanding - a.outstanding)
+        .slice(0, 3)
+        .map((d) => `${d.counterparty} ${formatCurrency(d.outstanding, d.currency, { compact: true })}`)
+        .join(", ");
+      const parts = [
+        borrowed.outstanding > 0
+          ? `You owe ${fmt(borrowed.outstanding)} across ${borrowed.count} record${borrowed.count === 1 ? "" : "s"}${top ? ` (${top})` : ""}.`
+          : "You don't owe anyone right now. 🎉",
+        borrowed.overdue > 0 && `${fmt(borrowed.overdue)} of it is overdue.`,
+        borrowed.next?.due_date && `Next due: ${borrowed.next.counterparty} on ${formatDate(borrowed.next.due_date, { day: "numeric", month: "short" })}.`,
+        lent.outstanding > 0 && `Others owe you ${fmt(lent.outstanding)}.`,
+      ];
+      return {
+        type: "answer",
+        text: parts.filter(Boolean).join(" "),
+        links: [{ label: "Borrowed & Lent", href: "/debts" }],
       };
     }
     case "show_ai_news":

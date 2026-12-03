@@ -211,6 +211,55 @@ export type BudgetStatusRow = {
 export type SavingsTrendRow = { month: string; contributed: number; cumulative: number };
 
 // ---------------------------------------------------------------------------
+// Borrowed & lent money
+// ---------------------------------------------------------------------------
+
+export type DebtDirection = "borrowed" | "lent";
+export const DEBT_TYPES = ["personal", "bank_loan", "gold_loan", "credit_card", "other"] as const;
+export type DebtType = (typeof DEBT_TYPES)[number];
+export type DebtStatus = "active" | "settled";
+export type InterestPeriod = "month" | "year";
+
+export type DebtRow = {
+  id: string;
+  user_id: string;
+  direction: DebtDirection;
+  counterparty: string;
+  debt_type: DebtType;
+  principal: number;
+  currency: string;
+  interest_rate: number | null;
+  interest_period: InterestPeriod;
+  installment_amount: number | null;
+  started_on: string;
+  due_date: string | null;
+  reminders_enabled: boolean;
+  reminder_offsets: number[];
+  notes: string | null;
+  status: DebtStatus;
+  settled_on: string | null;
+  /** Derived from debt_entries by a trigger (read-only in practice). */
+  additional_amount: number;
+  repaid_amount: number;
+  interest_paid: number;
+  outstanding: number;
+} & Timestamps;
+
+export type DebtEntryType = "repayment" | "addition";
+
+export type DebtEntryRow = {
+  id: string;
+  user_id: string;
+  debt_id: string;
+  entry_type: DebtEntryType;
+  amount: number;
+  interest_amount: number;
+  entry_on: string;
+  note: string | null;
+  transaction_id: string | null;
+} & Timestamps;
+
+// ---------------------------------------------------------------------------
 // Phase 3 — bills
 // ---------------------------------------------------------------------------
 
@@ -292,6 +341,7 @@ export type BillReminderRow = {
   id: string;
   user_id: string;
   bill_id: string | null;
+  debt_id: string | null;
   kind: ReminderKind;
   title: string;
   notes: string | null;
@@ -549,6 +599,8 @@ export type Database = {
       budgets: Table<BudgetRow, "amount">;
       savings_goals: Table<SavingsGoalRow, "name" | "target_amount">;
       savings_contributions: Table<SavingsContributionRow, "goal_id" | "amount">;
+      debts: Table<DebtRow, "counterparty" | "principal">;
+      debt_entries: Table<DebtEntryRow, "debt_id" | "entry_type" | "amount">;
       bills: Table<BillRow, "title">;
       bill_reminders: Table<BillReminderRow, "title" | "remind_at">;
       notifications: Table<NotificationRow, "user_id" | "kind" | "title" | "dedupe_key">;
@@ -583,6 +635,20 @@ export type Database = {
       };
       budget_status: { Args: { p_on?: string }; Returns: BudgetStatusRow[] };
       savings_trend: { Args: { p_months?: number }; Returns: SavingsTrendRow[] };
+      add_debt_entry: {
+        Args: {
+          p_debt_id: string;
+          p_entry_type: DebtEntryType;
+          p_amount: number;
+          p_entry_on?: string;
+          p_interest?: number;
+          p_note?: string | null;
+          p_record_expense?: boolean;
+          p_payment_method_id?: string | null;
+          p_id?: string | null;
+        };
+        Returns: string;
+      };
       find_bill_duplicates: {
         Args: {
           p_merchant: string | null;
