@@ -55,11 +55,22 @@ export function isPushConfigured(): boolean {
   return Boolean(publicEnv.oneSignalAppId);
 }
 
+/** True once OneSignal.init has run on this page — it must never run twice. */
+let initCalled = false;
+let initError: Error | null = null;
+
 export function getOneSignal(): Promise<OneSignalSdk> {
   if (!isPushConfigured()) return Promise.reject(new Error("Push notifications are not configured."));
   ready ??= new Promise<OneSignalSdk>((resolve, reject) => {
     window.OneSignalDeferred = window.OneSignalDeferred || [];
     window.OneSignalDeferred.push(async (sdk) => {
+      if (initCalled) {
+        // init already ran (successfully or not); never call it again.
+        if (initError) reject(initError);
+        else resolve(sdk);
+        return;
+      }
+      initCalled = true;
       try {
         await sdk.init({
           appId: publicEnv.oneSignalAppId,
@@ -71,13 +82,25 @@ export function getOneSignal(): Promise<OneSignalSdk> {
         });
         resolve(sdk);
       } catch (error) {
-        reject(error);
+        const message = String((error as Error)?.message ?? error);
+        if (/already initialized/i.test(message)) {
+          resolve(sdk);
+          return;
+        }
+        console.error("OneSignal init failed", error);
+        initError = new Error(
+          /can only be used on/i.test(message)
+            ? `Push is set up for a different site in OneSignal. Set the OneSignal Site URL to ${window.location.origin}.`
+            : `Push setup failed: ${message}`,
+        );
+        reject(initError);
       }
     });
     loadScript().catch(reject);
   });
   ready.catch(() => {
-    ready = null;
+    // Allow a retry only when the script never loaded; a failed init can't be retried without a reload.
+    if (!initCalled) ready = null;
   });
   return ready;
 }
