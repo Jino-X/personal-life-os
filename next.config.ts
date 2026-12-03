@@ -28,7 +28,8 @@ const PUSH_HOSTS = ["https://onesignal.com", "https://*.onesignal.com"];
  */
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.onesignal.com https://cdn.jsdelivr.net${isProd ? "" : " 'unsafe-eval'"}`,
+  // OneSignal loads its SDK from cdn.onesignal.com and its app config as a script from api.onesignal.com.
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://onesignal.com https://*.onesignal.com https://cdn.jsdelivr.net${isProd ? "" : " 'unsafe-eval'"}`,
   "style-src 'self' 'unsafe-inline' https://onesignal.com https://*.onesignal.com",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
@@ -49,7 +50,7 @@ const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "Permissions-Policy", value: "camera=(self), microphone=(self), geolocation=(), payment=(), usb=(), interest-cohort=()" },
+  { key: "Permissions-Policy", value: "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()" },
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
   { key: "X-DNS-Prefetch-Control", value: "on" },
